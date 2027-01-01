@@ -126,8 +126,11 @@ void SetLobbyBuild(const std::string& text)
 {
     constexpr size_t kPiece = sizeof(LobbyMessage{}.attributes[0].value) - 1;
     std::vector<Mine> all(g_mine.begin(), g_mine.begin() + g_carAttributes);
-    for (size_t k = 0; k < kBuildAttributes && k * kPiece < text.size(); ++k)
+    for (size_t k = 0; k < kBuildAttributes && k * kPiece < text.size(); ++k) {
         all.push_back({BuildName(k), text.substr(k * kPiece, kPiece)});
+        // The lobby cuts a longer value to the length of the last one, so they're all full. ReadBuild skips the rest.
+        all.back().value.resize(kPiece, 'A');
+    }
     const auto same = [](const Mine& a, const Mine& b) { return a.name == b.name && a.value == b.value; };
     if (std::equal(all.begin(), all.end(), g_mine.begin(), g_mine.end(), same))
         return;

@@ -113,7 +113,8 @@ bool __fastcall Send(u32* request, void*, const LobbyMessage* m, u32 size, void*
         Check(std::strlen(a.name) < 16 && std::strlen(a.value) < 32, "an attribute that fits");
         const auto old = std::find_if(g_me.all.begin(), g_me.all.end(), [&](const auto& p) { return p.first == a.name; });
         if (old != g_me.all.end())
-            old->second = a.value;
+            // the real lobby cuts a longer value to the length of the one it had
+            old->second = std::string(a.value).substr(0, old->second.size());
         else
             g_me.all.push_back({a.name, a.value});
     }
@@ -574,6 +575,14 @@ void CustomizeOnline()
     SaveLooks();
     Later();
     Check(told().tuning.stance[0] == 65, "it gets where the slider ended up");
+    g_tunings[kKitCar].stance[1] = 30;
+    SaveLooks();
+    Later();
+    Check(told().tuning.stance[1] == 30, "and a second slider, which makes your build longer");
+    g_tunings[kKitCar].stance[1] = 0;
+    SaveLooks();
+    Later();
+    Check(told().tuning.stance[1] == 0, "or shorter again");
 
     g_looks[kKitCar].kit = kKit;
     g_looks[kKitCar].parts[0] = 22;

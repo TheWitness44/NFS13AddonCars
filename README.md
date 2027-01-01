@@ -2,8 +2,6 @@
 
 No more car replacements! This plugin turns them into individual cars without replacing any vehicles. Simply drag and drop a replacer car into the "addons" folder and launch the game.
 
-**Not released yet.** The first public version will be 2.0.0, so expect some rough edges until then.
-
 ## What it does
 
 - Converts existing replacer cars into addon cars

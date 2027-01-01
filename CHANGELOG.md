@@ -1,6 +1,10 @@
 # Changelog
 
-Everything before 2.0.0 is a test build. 2.0.0 will be the first public release.
+Everything before 2.0.0 was a test build.
+
+## 2.0.0 (2027-01-01)
+First public release.
+- Fixed: if you changed more of your car while you were in a lobby, the others sometimes didn't get the change.
 
 ## 1.28.0 (2027-01-01)
 - You can customize your car online now. BODYKIT, SPOILER, HOOD, RIMS, BODY PARTS and TUNING are in the online Customize Car menu too, and everybody with the mod sees and hears what you change. They're locked during events and pursuits.

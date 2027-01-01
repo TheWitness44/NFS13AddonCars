@@ -16,7 +16,7 @@
 
 constexpr u32 kSoundDonor = 122773;   // the SLS AMG, which we use for everything else in a sound folder's car
 
-const char* kAddonCarsVersion = "1.28.0";
+const char* kAddonCarsVersion = "2.0.0";
 // The last version that changed what's in a converted car. Updates keep any car converted since then. tests\format
 // fails when this has to go up.
 constexpr const char* kCarsSince = "1.22.1";
