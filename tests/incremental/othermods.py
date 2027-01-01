@@ -23,7 +23,7 @@ def convert():
     written = lambda: {f: os.stat(os.path.join(out, "VEHICLES", f)).st_mtime_ns for f in os.listdir(os.path.join(out, "VEHICLES"))}
     before = written() if os.path.exists(out) else {}
     log = subprocess.run([EXE, "--game", game, "--addons", addons, "--out", out], capture_output=True, encoding="utf8").stdout
-    assert "2 add-on car(s) ready" in log, log
+    assert "2 addon car(s) ready" in log, log
     return len({f.split("_")[1] for f, t in written().items() if f.startswith("VEH_") and before.get(f) != t})
 
 

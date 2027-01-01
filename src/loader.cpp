@@ -139,7 +139,7 @@ std::vector<RimSource> ChooseRims(const Found& car, const RimList& shared, const
             if (rim.file.empty() || (list != &car.ownRims && offer == "own") || !names.insert(key).second)
                 continue;
             if (out.size() + 1 == kMaxOptions) {
-                Log("  %s: rims \"%s\" left out: a car can have %d", car.folder.c_str(), rim.name.c_str(), static_cast<int>(kMaxOptions) - 1);
+                Log("  %s: rims \"%s\" left out: a car can only have %d", car.folder.c_str(), rim.name.c_str(), static_cast<int>(kMaxOptions) - 1);
                 continue;
             }
             out.push_back(rim);
@@ -202,17 +202,17 @@ std::string WhyNoCar(const std::vector<std::string>& problems, const CarPaths& h
     if (!his.empty() && !los.empty())
         return Fmt("VEH_%u_HI.BNDL and VEH_%u_LO.BNDL are for different cars", his.begin()->first, los.begin()->first);
     if (!los.empty())
-        return Fmt("only VEH_%u_LO.BNDL: the HI file (the car you drive) is missing", los.begin()->first);
+        return Fmt("there's only a VEH_%u_LO.BNDL. The HI file (the car you drive) is missing", los.begin()->first);
     if (!his.empty())
-        return Fmt("VEH_%u_HI.BNDL replaces a car the game doesn't have", his.begin()->first);
+        return Fmt("VEH_%u_HI.BNDL is for a car the game doesn't have", his.begin()->first);
     if (!archives.empty())
-        return "it holds " + archives.front() + ": unpack it into this folder first";
+        return "it's got a " + archives.front() + " in it. Unpack that into this folder first";
     if (mw2005)
         return "this looks like a car for Need for Speed: Most Wanted (2005) (GEOMETRY.BIN/TEXTURES.BIN); "
                "only Most Wanted (2012) cars (VEH_<number>_HI.BNDL) work here";
     if (names.empty())
         return "the folder is empty";
-    std::string s = "no VEH_<number>_HI.BNDL in it (it holds " + names.front();
+    std::string s = "there's no VEH_<number>_HI.BNDL in it (it has " + names.front();
     for (size_t k = 1; k < names.size() && k < 5; ++k)
         s += ", " + names[k];
     return s + (names.size() > 5 ? ", ...)" : ")");
@@ -227,7 +227,7 @@ std::string TooOldFor(const fs::path& addonIni)
     std::array<int, 3> need = {}, have = {};
     std::sscanf(wants.c_str(), "%d.%d.%d", &need[0], &need[1], &need[2]);
     std::sscanf(kAddonCarsVersion, "%d.%d.%d", &have[0], &have[1], &have[2]);
-    return need > have ? Fmt("it needs NFS13 Add-on Cars %s or later, and this is %s: update the mod", wants.c_str(), kAddonCarsVersion) : "";
+    return need > have ? Fmt("it needs NFS13 Add-on Cars %s or newer and you have %s, so update the mod", wants.c_str(), kAddonCarsVersion) : "";
 }
 
 std::vector<Found> Scan(const fs::path& addons, const fs::path& game, Problems& skipped)
@@ -276,9 +276,9 @@ std::vector<Found> Scan(const fs::path& addons, const fs::path& game, Problems& 
                 else if (IsInductionSoundFile(p))
                     f.whines.push_back(p);
                 else
-                    Log("  %s: sound\\%s left out: the names are full, part, off or idle, then the revs "
-                        "(full_1000-7000.wav, off_2500.wav, idle.wav, full.gin), after engine_ or exhaust_ if it is "
-                        "for one of them; or turbo.wav, supercharger.wav, blowoff.wav, spool.wav", name.c_str(), fname.c_str());
+                    Log("  %s: sound\\%s left out. Name it full, part, off or idle, then the revs "
+                        "(full_1000-7000.wav, off_2500.wav, idle.wav, full.gin), with engine_ or exhaust_ in front if it's only "
+                        "for one of them. Or use turbo.wav, supercharger.wav, blowoff.wav or spool.wav", name.c_str(), fname.c_str());
             }
             if (ln == "geometry.bin" || ln == "textures.bin")
                 mw2005 = true;
@@ -309,7 +309,7 @@ std::vector<Found> Scan(const fs::path& addons, const fs::path& game, Problems& 
         f.lo = car.lo;
         f.stockLo = car.stockLo;
         if (car.versions > 1)
-            Log("  %s: it holds %d versions of VEH_%u_HI.BNDL: %s is used. Delete the others, or put each one in a separate folder",
+            Log("  %s: it has %d versions of VEH_%u_HI.BNDL, so it uses %s. Delete the others, or put each one in a separate folder",
                 name.c_str(), static_cast<int>(car.versions), car.donor, car.hi.lexically_relative(addons).u8string().c_str());
         out.push_back(f);
     }
@@ -363,7 +363,7 @@ std::vector<SpotSpec> ReadSpots(const Ini& ini)
         SpotSpec s;
         s.number = digits.empty() ? 1 : std::atoi(digits.c_str());
         if (s.number < 1 || digits.find_first_not_of("0123456789 ") != std::string::npos || !used.insert(s.number).second) {
-            Log("  [%s] left out: jack spots are [Spot1], [Spot2]... with a number each", sec.c_str());
+            Log("  [%s] left out: jack spots have to be called [Spot1], [Spot2] and so on", sec.c_str());
             continue;
         }
         if (std::sscanf(ini.Get(sec, "Position").c_str(), " %f , %f , %f", &s.pos[0], &s.pos[1], &s.pos[2]) != 3) {
@@ -395,7 +395,7 @@ PartLists ReadParts(const Ini& ini, const decltype(Found::partPictures)& picture
             continue;
         for (const auto& [name, models] : kvs) {
             if (out[kind].size() == kMaxOptions) {
-                Log("  [%s] %s left out: a car can have %d", sec.c_str(), name.c_str(), static_cast<int>(kMaxOptions));
+                Log("  [%s] %s left out: a car can only have %d", sec.c_str(), name.c_str(), static_cast<int>(kMaxOptions));
                 continue;
             }
             PartSpec part;
@@ -411,11 +411,11 @@ PartLists ReadParts(const Ini& ini, const decltype(Found::partPictures)& picture
                 unsigned b[4];
                 char more;
                 if (std::sscanf(text.c_str(), " %2x_%2x_%2x_%2x %c", &b[0], &b[1], &b[2], &b[3], &more) != 4)
-                    Log("  [%s] %s: \"%s\" is not a model's number (AA_BB_CC_DD)", sec.c_str(), name.c_str(), text.c_str());
+                    Log("  [%s] %s: \"%s\" isn't a model's ID (AA_BB_CC_DD)", sec.c_str(), name.c_str(), text.c_str());
                 else if (const u32 id = b[0] | b[1] << 8 | b[2] << 16 | b[3] << 24; used.insert(id).second)
                     part.models.push_back(id);
                 else
-                    Log("  [%s] %s: model %s belongs to a part above it already", sec.c_str(), name.c_str(), text.c_str());
+                    Log("  [%s] %s: a part above it already uses model %s", sec.c_str(), name.c_str(), text.c_str());
             }
             out[kind].push_back(std::move(part));
         }
@@ -586,7 +586,7 @@ LoaderResult RunAddons(const LoaderOptions& opt)
 
     TidyAddons(opt.addons, opt.game, result.problems);
     std::vector<Found> cars = Scan(opt.addons, opt.game, result.problems);
-    Log("%d add-on folder(s) with a car", static_cast<int>(cars.size()));
+    Log("%d addon folder(s) with a car", static_cast<int>(cars.size()));
     const std::vector<SoundFolder> soundFolders = SoundFolders(opt.addons);
     const RimList sharedRims = SharedRims(opt.addons), gameRims = opt.gameRims ? GameRims(opt.game) : RimList();
     for (Found& c : cars)
@@ -619,7 +619,7 @@ LoaderResult RunAddons(const LoaderOptions& opt)
         // This screen is from NFS13 Car Performance Mods, but that plugin is gone or turned off, so its classes
         // wouldn't do anything.
         if (rel == kCustomizeScreen && base != opt.game / rel && !HavePerformanceMods(opt.game) && HasModClasses(base)) {
-            Log("  %s: left by NFS13 Car Performance Mods, which is off: the game's own is used", rel.c_str());
+            Log("  %s: NFS13 Car Performance Mods left this here but it's off, so the game's version gets used", rel.c_str());
             base = opt.game / rel;
         }
         bases[rel] = base;
@@ -694,7 +694,7 @@ LoaderResult RunAddons(const LoaderOptions& opt)
     if (nothing && old.files.empty())
         upToDate = true;
     if (upToDate) {
-        Log("nothing changed since the last start: using the converted cars as they are");
+        Log("nothing changed since the last launch, so the cars are ready as they are");
         old.Files(opt.outRoot, result.files);
         old.CarInis(opt.addons, result.inis);
         result.partNumbers = old.parts;
@@ -737,13 +737,13 @@ LoaderResult RunAddons(const LoaderOptions& opt)
         fs::remove_all(carCache, ec);
         WriteInduction(cache / "induction.ini", {});
         now.Save(manifestPath);
-        Log("no add-on cars: the generated files were removed");
+        Log("no addon cars, so the generated files got removed");
         result.ok = true;
         result.rebuilt = true;
         return result;
     }
 
-    Log("converting what changed (this happens once after cars change)");
+    Log("setting up what changed (only happens once after you add or change a car)");
     const auto say = [&](const std::string& what) {
         if (opt.progress)
             opt.progress(what);
@@ -756,8 +756,8 @@ LoaderResult RunAddons(const LoaderOptions& opt)
     GameIndex index;
     std::string err;
     if (!index.Build(opt.game, opt.force ? fs::path() : cache / "index.bin", &err)) {
-        Log("cannot index the game: %s", err.c_str());
-        result.problems.emplace("All add-on cars", "the game's files can't be read: " + err);
+        Log("couldn't go through the game's files: %s", err.c_str());
+        result.problems.emplace("All addon cars", "the game's files can't be read: " + err);
         return result;
     }
     // ids that other mods use count as taken too, so an addon can't clash with them
@@ -779,8 +779,8 @@ LoaderResult RunAddons(const LoaderOptions& opt)
     for (int k = 1; k <= 14; ++k)
         langs.push_back(bases[AddonBuild::LanguageFile(k)]);
     if (!build.LoadShared(bases[AddonBuild::kVehicleList], bases[AddonBuild::kGameplay], langs, &err)) {
-        Log("cannot read the files to merge into: %s", err.c_str());
-        result.problems.emplace("All add-on cars", "the game's files can't be read: " + err);
+        Log("couldn't read the files to merge into: %s", err.c_str());
+        result.problems.emplace("All addon cars", "the game's files can't be read: " + err);
         return result;
     }
     build.SetMenu(bases[kCustomizeScreen], bases[kGameModes]);
@@ -813,7 +813,7 @@ LoaderResult RunAddons(const LoaderOptions& opt)
         for (auto& [rel, stamp] : car.files)
             stamp = Stamp(opt.outRoot / rel);
         if (!car.Save(to))
-            Log("    could not write %s", to.u8string().c_str());
+            Log("    couldn't write %s", to.u8string().c_str());
     };
     std::vector<ConvertedCar> kept;
     for (const Found& c : cars)
@@ -862,7 +862,7 @@ LoaderResult RunAddons(const LoaderOptions& opt)
             Ini ini;
             ini.Load(c.ini);
             for (const std::string& key : UnknownKeys(c.ini))
-                Log("  %s: addon.ini: %s means nothing to this version", c.folder.c_str(), key.c_str());
+                Log("  %s: addon.ini: %s isn't something this version knows", c.folder.c_str(), key.c_str());
             if (ini.Has("Addon", "Name"))
                 spec.name = ini.Get("Addon", "Name");
             spec.vehicleId = ParseNum(ini.Get("Addon", "VehicleId"));
@@ -885,7 +885,7 @@ LoaderResult RunAddons(const LoaderOptions& opt)
                         spec.paintNames[static_cast<int>(ParseNum(k))] = v;
             const std::string fi = ini.Get("Addon", "ForcedInduction");
             if (!fi.empty() && !ParseInduction(fi, carInduction))
-                Log("  %s: ForcedInduction = %s is not turbo, supercharger, natural or none (the original car's is used)",
+                Log("  %s: ForcedInduction = %s isn't turbo, supercharger, natural or none, so it uses the original car's",
                     c.folder.c_str(), fi.c_str());
         }
         spec.rims = c.rims;
@@ -904,8 +904,8 @@ LoaderResult RunAddons(const LoaderOptions& opt)
         spec.blown = carInduction == Induction::Turbo || carInduction == Induction::Supercharger;
         Log("  %s: replacement for car %u", c.folder.c_str(), c.donor);
         if (c.stockLo)
-            Log("    no VEH_%u_LO.BNDL in the folder: the original car's is used (other racers and far-away "
-                "views show the original car)", c.donor);
+            Log("    no VEH_%u_LO.BNDL in the folder, so it uses the original car's (you'll see that one on other racers "
+                "and from far away)", c.donor);
         AddonResult r;
         try {
             r = build.Add(spec, opt.outRoot, kept[k]);
@@ -919,13 +919,13 @@ LoaderResult RunAddons(const LoaderOptions& opt)
             continue;
         }
         if (r.kept)
-            Log("    unchanged: its converted files are used as they are");
+            Log("    didn't change, so it's ready as it is");
         Log("    -> \"%s\" as car %u, %d ids renumbered (%d named in animation text), jack spot record %d (%lld ms)",
             spec.name.c_str(), r.vehicleId, r.renumbered, r.textIds, r.jackSpotRecord, ms());
         if (!spec.spots.empty())
             Log("       new jack spots: %d of %d", r.newSpots, static_cast<int>(spec.spots.size()));
         if (!r.manufacturer.empty())
-            Log("       maker %s%s", r.manufacturer.c_str(), r.newManufacturer ? " (new)" : "");
+            Log("       manufacturer: %s%s", r.manufacturer.c_str(), r.newManufacturer ? " (new)" : "");
         Log("       police callouts: %s", r.callouts.empty() ? "the original car's" : r.callouts.c_str());
         std::string parts;
         for (u32 kind = 0; kind < kPartKindCount; ++kind)
@@ -957,7 +957,7 @@ LoaderResult RunAddons(const LoaderOptions& opt)
                    (fs::exists(opt.outRoot / (rel + "LO.BNDL"), ec) && !old.files.count(rel + "LO.BNDL"));
         });
         if (theirs != s.car.files.end()) {
-            Log("  %s: car file %u is another mod's, so there are only its paints to choose", s.car.name.c_str(), *theirs);
+            Log("  %s: car file %u is from another mod, so you can only change its paint", s.car.name.c_str(), *theirs);
             now.stock.insert(s.car.car);
             continue;
         }
@@ -969,7 +969,7 @@ LoaderResult RunAddons(const LoaderOptions& opt)
             if (!build.AddStock(s.car, static_cast<u32>(k), s.rims, opt.outRoot, s.kept, &why))
                 throw std::runtime_error(why);
         } catch (const std::exception& e) {
-            Log("  %s: only its paints to choose: %s", s.car.name.c_str(), e.what());
+            Log("  %s: you can only change its paint: %s", s.car.name.c_str(), e.what());
             s.kept = {};
         }
         now.stock.insert(s.car.car);
@@ -1018,12 +1018,12 @@ LoaderResult RunAddons(const LoaderOptions& opt)
         now.files[rel] = Fmt("%llu", static_cast<unsigned long long>(fs::file_size(opt.outRoot / rel, ec)));
         return false;
     }), sounds.end());
-    Log("  engine sounds to choose: %d, %d of them not the game's", static_cast<int>(sounds.size()), static_cast<int>(ownSounds));
+    Log("  %d engine sounds to pick from, %d of them custom", static_cast<int>(sounds.size()), static_cast<int>(ownSounds));
     build.SetSounds(std::move(sounds));
     std::vector<std::string> shared;
     if (!build.WriteShared(opt.outRoot, &shared, &err)) {
-        Log("cannot write the merged files: %s", err.c_str());
-        result.problems.emplace("All add-on cars", "their files can't be written: " + err);
+        Log("couldn't write the merged files: %s", err.c_str());
+        result.problems.emplace("All addon cars", "their files can't be written: " + err);
         return result;
     }
     WriteInduction(cache / "induction.ini", induction);
@@ -1052,13 +1052,13 @@ LoaderResult RunAddons(const LoaderOptions& opt)
     result.sculpt = std::move(build.Sculpt());
     result.sculpt.stamp = now.fingerprint;
     if (!result.sculpt.Save(sculptPath))
-        Log("cannot write %s", sculptPath.u8string().c_str());
+        Log("couldn't write %s", sculptPath.u8string().c_str());
     result.partNumbers = now.parts = build.PartNumbers();
     result.stock = now.stock;
     now.Save(manifestPath);
     now.Files(opt.outRoot, result.files);
     now.CarInis(opt.addons, result.inis);
-    Log("%d add-on car(s) ready (%lld ms)", result.cars, ms());
+    Log("%d addon car(s) ready (%lld ms)", result.cars, ms());
     result.ok = true;
     result.rebuilt = true;
     return result;

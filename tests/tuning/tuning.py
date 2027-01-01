@@ -90,7 +90,7 @@ def case(name, sounds, whose, *flags):
     if sounds:
         shutil.rmtree(os.path.join(addons, "_sounds", sounds[0]))
         again = run()
-        if len(menu(out)) != len(offered) - 1 or "unchanged: its converted files" not in again:
+        if len(menu(out)) != len(offered) - 1 or "didn't change, so it's ready as it is" not in again:
             bad.append("a sound folder taken out")
     return name, bad, log
 

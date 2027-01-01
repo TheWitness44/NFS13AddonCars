@@ -201,7 +201,7 @@ std::string Unpack(const fs::path& zip, const fs::path& to)
     std::error_code ec;
     if (!mz_zip_reader_init_cfile(&archive, fp, fs::file_size(zip, ec), 0)) {
         fclose(fp);
-        return "it is damaged or not finished downloading";
+        return "it's damaged, or it didn't finish downloading";
     }
     std::vector<ZipEntry> entries;
     std::string problem, inner;
@@ -238,8 +238,8 @@ std::string Unpack(const fs::path& zip, const fs::path& to)
     }
     if (!car)
         problem = !inner.empty() ? "there's another download inside it (" + inner + "). Unpack it into a folder in addons yourself"
-                  : old          ? "it is for Need for Speed: Most Wanted (2005), not the 2012 game"
-                                 : "there is no car for Most Wanted (2012) in it (VEH_<number>_HI.BNDL)";
+                  : old          ? "it's for Need for Speed: Most Wanted (2005), not the 2012 game"
+                                 : "there's no car for Most Wanted (2012) in it (VEH_<number>_HI.BNDL)";
     else if (locked)
         problem = "it has a password. Unpack it into a folder in addons yourself";
     else if (strange)
@@ -266,7 +266,7 @@ std::string Unpack(const fs::path& zip, const fs::path& to)
         if (out)
             ok = fclose(out) == 0 && ok;
         if (!ok)
-            problem = NameOf(p) + " in it could not be unpacked";
+            problem = NameOf(p) + " in it couldn't be unpacked";
     }
     mz_zip_reader_end(&archive);
     fclose(fp);
@@ -337,7 +337,7 @@ private:
                     if (!fs::exists(to / e.path().filename(), ec))   // don't overwrite what's already in the folder
                         moved = Move(e.path(), to / e.path().filename()) && moved;
             if (!moved)
-                why = "the add-ons folder can't be written to";
+                why = "the addons folder can't be written to";
         }
         fs::remove_all(part, ec);
         if (!why.empty()) {
@@ -347,7 +347,7 @@ private:
         Log("  %s unpacked into %s", name.c_str(), NameOf(to).c_str());
         // if it stayed there, the car would come back after you delete its folder
         if (!Move(archive, FreePath(addons_ / kUnpacked, archive.stem().u8string(), archive.extension().u8string())))
-            Log("  %s could not be moved to %s", name.c_str(), kUnpacked);
+            Log("  %s couldn't be moved to %s", name.c_str(), kUnpacked);
         return true;
     }
 
@@ -425,7 +425,7 @@ private:
             } else {
                 to = OwnFolder({roots.begin(), roots.end()}, folder, name);
             }
-            Log("  %s held more than one car: VEH_%u moved into %s", NameOf(folder).c_str(), donor, NameOf(to).c_str());
+            Log("  %s had more than one car in it, so VEH_%u got moved into %s", NameOf(folder).c_str(), donor, NameOf(to).c_str());
         }
     }
 
@@ -522,7 +522,7 @@ void TidyAddons(const fs::path& addons, const fs::path& game, Problems& problems
     try {
         Tidier(addons, game, problems).Run();
     } catch (const std::exception& e) {   // the other cars still work
-        Log("  sorting the add-ons folder stopped: %s", e.what());
-        problems.emplace("addons", std::string("it could not be sorted: ") + e.what());
+        Log("  something went wrong while sorting the addons folder: %s", e.what());
+        problems.emplace("addons", std::string("it couldn't be sorted: ") + e.what());
     }
 }

@@ -56,21 +56,21 @@ bool ListCars(const fs::path& game)
 bool NewCar(const fs::path& game, const fs::path& addons, const std::string& name, const fs::path& from)
 {
     const auto fail = [](const std::string& why) {
-        Log("no new car: %s", why.c_str());
+        Log("couldn't make the car: %s", why.c_str());
         return false;
     };
     std::error_code ec;
     if (name.empty() || name[0] == '_' || name[0] == '.' || name.find_first_of("\\/:*?\"<>|") != std::string::npos)
-        return fail("\"" + name + "\" can't be a folder's name here (none of \\ / : * ? \" < > |, and no _ or . in front)");
+        return fail("\"" + name + "\" doesn't work as a folder name. Don't use \\ / : * ? \" < > | in it, and don't start it with _ or .");
     const fs::path dir = addons / fs::u8path(name);
     if (fs::exists(dir, ec))
-        return fail(dir.u8string() + " exists already");
+        return fail(dir.u8string() + " already exists");
     const std::string number = from.u8string();
     const bool stock = !number.empty() && number.find_first_not_of("0123456789") == std::string::npos;
     const fs::path hi = stock ? game / "VEHICLES" / ("VEH_" + number + "_HI.BNDL") : from;
     const u32 car = DonorOf(hi, "_HI.BNDL");
     if (!car || !fs::exists(hi, ec))
-        return fail(number + " is neither one of the game's cars (--list-cars shows their numbers) nor a VEH_<number>_HI.BNDL");
+        return fail(number + " isn't one of the game's cars (--list-cars shows their numbers) or a VEH_<number>_HI.BNDL");
     if (const std::string why = BundleProblem(hi); !why.empty())
         return fail(hi.u8string() + " is " + why);
 
@@ -130,30 +130,30 @@ bool CheckCar(const fs::path& game, const fs::path& folder)
     for (const auto& [name, why] : r.problems)
         wrong.push_back(name + ": " + why);
     if (r.cars == 0 && wrong.empty())
-        wrong.push_back("no car came out of it");
+        wrong.push_back("there's no car in it that works");
     if (r.cars > 1)
-        notes.push_back(Fmt("it gives %d cars: a folder should have one", r.cars));
+        notes.push_back(Fmt("it has %d cars in it, but a folder should only have one", r.cars));
     bool ini = false;
     for (const auto& e : fs::recursive_directory_iterator(car, ec)) {
         const std::string name = e.path().lexically_relative(car).u8string();
         if (Lower(e.path().filename().u8string()) == "addon.ini") {
             ini = true;
             for (const std::string& key : UnknownKeys(e.path()))
-                notes.push_back(name + ": " + key + " means nothing to this version");
+                notes.push_back(name + ": " + key + " isn't something this version knows");
             Ini file;
             file.Load(e.path());
             if (!file.Has("Addon", "VehicleId"))
-                notes.push_back(name + " has no VehicleId: renaming the folder makes it another car, and online it only counts as the same car "
-                                       "for players whose folder has the same name");
+                notes.push_back(name + " has no VehicleId, so if you rename the folder it turns into a different car. Online, it only counts as the same car "
+                                       "for people who have it in a folder with the same name");
         }
         Bundle b;
         DamageReport damage;
         std::string why;
         if (DonorOf(e.path(), "_HI.BNDL") && b.Load(e.path()) && CheckDamage(b, damage, &why) && !damage.faults.empty())
-            notes.push_back(name + ": a crash will stretch it into spikes (--check-damage says where, --wire-damage can fix it)");
+            notes.push_back(name + ": it'll stretch into spikes when it crashes (--check-damage shows you where, --wire-damage can fix it)");
     }
     if (!ini)
-        notes.push_back("it has no addon.ini: its name and number come from the folder's name");
+        notes.push_back("there's no addon.ini, so the car gets its name and number from the folder's name");
     fs::remove_all(work, ec);
     Log("%s", "");
     for (const std::string& s : wrong)

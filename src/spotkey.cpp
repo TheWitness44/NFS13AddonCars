@@ -97,19 +97,19 @@ void PlaceSpot()
     Parked a, b;
     const Read first = ReadCar(a);
     if (first == Read::OtherGame)
-        return Say(false, "spot key: this NFS13.exe is not the version the key was made for");
+        return Say(false, "jack spot key: this mod doesn't work with this version of NFS13.exe, so the key is off");
     if (first == Read::Ok)
         Sleep(150);
     if (first != Read::Ok || ReadCar(b) != Read::Ok || a.car != b.car)
-        return Say(false, "spot key: no car is being driven");
+        return Say(false, "jack spot key: you're not driving a car");
     const float* m = b.matrix;
     for (int i = 0; i < 16; ++i)
         if (!std::isfinite(m[i]))
-            return Say(false, "spot key: the car's position could not be read");
+            return Say(false, "jack spot key: couldn't tell where the car is");
     if (std::hypot(std::hypot(m[12] - a.matrix[12], m[13] - a.matrix[13]), m[14] - a.matrix[14]) > 0.05f)
-        return Say(false, "spot key: stop the car first");
+        return Say(false, "jack spot key: stop the car first");
     if (m[5] < 0.8f)
-        return Say(false, "spot key: the car stands too steeply");
+        return Say(false, "jack spot key: it's too steep here");
     constexpr float kDegrees = 57.2957795f;
     const float heading = std::atan2(m[8], m[10]) * kDegrees;
     const float pitch = std::asin(std::clamp(m[9], -1.0f, 1.0f)) * kDegrees;
@@ -117,9 +117,9 @@ void PlaceSpot()
     const fs::path& to = own != g_cfg.cars.end() ? own->second : g_cfg.elsewhere;
     const int n = AppendSpot(to, m + 12, heading, pitch);
     if (!n)
-        return Say(false, "spot key: cannot write " + to.u8string());
-    Say(true, Fmt("spot key: [Spot%d] at %.2f, %.2f, %.2f, heading %.1f, written to %s%s", n, m[12], m[13], m[14], heading,
-                  to.u8string().c_str(), own != g_cfg.cars.end() ? "" : " (the car driven is no add-on: move it into an add-on's addon.ini)"));
+        return Say(false, "jack spot key: couldn't write " + to.u8string());
+    Say(true, Fmt("jack spot key: [Spot%d] at %.2f, %.2f, %.2f, heading %.1f, written to %s%s", n, m[12], m[13], m[14], heading,
+                  to.u8string().c_str(), own != g_cfg.cars.end() ? "" : " (you're not in an addon car, so move this into an addon car's addon.ini)"));
 }
 
 DWORD WINAPI KeyThread(void*)

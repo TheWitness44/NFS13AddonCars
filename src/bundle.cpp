@@ -104,7 +104,7 @@ bool Bundle::Load(const fs::path& path, std::string* err)
         return false;
     };
     if (!ReadWholeFile(path, data))
-        return fail("cannot read file");
+        return fail("this file can't be read");
     if (data.size() < 0x30 || std::memcmp(data.data(), "bnd2", 4) != 0 || RdU16(data, 4) != 5)
         return fail("not a version 5 bundle");
     platform = RdU16(data, 6);

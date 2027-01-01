@@ -279,7 +279,7 @@ void AddonBuild::SetSpeech(const fs::path& speech)
     std::string why;
     callouts_ = std::make_unique<Callouts>();
     if (!callouts_->Load(speech, &why)) {
-        Log("  police callouts stay the original cars': %s", why.c_str());
+        Log("  the cops use the original cars' lines: %s", why.c_str());
         callouts_.reset();
     }
 }
@@ -408,7 +408,7 @@ bool AddonBuild::SetManufacturer(const AddonSpec& spec, Bytes& entry, AddonResul
         const long long at = makerNamed(spec.movie);
         if (at < 0) {
             if (err)
-                *err = "ManufacturerMovie \"" + spec.movie + "\" is not a maker the game has";
+                *err = "ManufacturerMovie \"" + spec.movie + "\" isn't a manufacturer the game has";
             return false;
         }
         movie = RdU32(vl, static_cast<size_t>(at) + 16);
@@ -470,7 +470,7 @@ bool GameIndex::Build(const fs::path& gameDir, const fs::path& kept, std::string
     auto it = fs::recursive_directory_iterator(gameDir, fs::directory_options::skip_permission_denied, ec);
     if (ec) {
         if (err)
-            *err = "cannot list the game folder";
+            *err = "couldn't look through the game's folder";
         return false;
     }
     ByteWriter files;
@@ -653,7 +653,7 @@ bool AddonBuild::ApplySounds(const AddonSpec& spec, Bundle& hi, Bundle& lo, bool
             own = ApplyEngineSound(sound, hi, lo, notes, &why);
         for (const auto& n : notes)
             say(n);
-        say(own ? Fmt("made for %.0f-%.0f rpm", sound.idleRpm, sound.limiterRpm) : "left as the original car's: " + why);
+        say(own ? Fmt("made for %.0f-%.0f rpm", sound.idleRpm, sound.limiterRpm) : "still the original car's: " + why);
     }
     if (!spec.whine.Empty()) {
         std::vector<std::string> notes;
@@ -662,9 +662,9 @@ bool AddonBuild::ApplySounds(const AddonSpec& spec, Bundle& hi, Bundle& lo, bool
         for (const auto& n : notes)
             say(n);
         if (!ok)
-            say("turbo and blow-off left as the original car's: " + why);
+            say("turbo and blow-off are still the original car's: " + why);
     } else if (spec.blown && !HasInductionSound(hi, donor)) {
-        say("the original car has no turbo or supercharger sound: [Sound] Turbo = ... in addon.ini gives it one");
+        say("the original car doesn't have a turbo or supercharger sound. To add one, set Turbo under [Sound] in addon.ini");
     }
     return own;
 }
@@ -1062,14 +1062,14 @@ bool AddonBuild::Convert(const AddonSpec& spec, const Bytes& donorEntry, const f
     const u32 donor = spec.donor;
     if (!hi.Find(Id(0x01010001, donor)) || !lo.Find(Id(0x01020001, donor)) || !hi.Find(Id(0x01000000, donor)) ||
         !lo.Find(Id(0x01000000, donor)))
-        return fail(Fmt("these files are not a complete car %u (graphics or physics record missing)", donor));
+        return fail(Fmt("part of car %u is missing from these files (graphics or physics)", donor));
 
     if (pending_.size() >= kPartSlots)
-        return fail(Fmt("there are too many add-on cars: %u is the most", kPartSlots));
+        return fail(Fmt("there are too many addon cars, you can have up to %u", kPartSlots));
     u32 vid = spec.vehicleId;
     if (vid) {
         if (!NumberFree(vid))
-            return fail(Fmt("vehicle number %u is already in use", vid));
+            return fail(Fmt("another car already uses the number %u", vid));
     } else {
         vid = FreeNumber(spec.folder);
     }
@@ -1125,9 +1125,9 @@ bool AddonBuild::Convert(const AddonSpec& spec, const Bytes& donorEntry, const f
         std::string text, serr;
         const fs::path p = spec.dir / "stats.ini";
         if (!ExportStatsIni(vid, hi, entry, text, &serr))
-            Log("    no stats.ini written: %s", serr.c_str());
+            Log("    couldn't make a stats.ini: %s", serr.c_str());
         else if (!WriteWholeFile(p, Bytes(text.begin(), text.end())))
-            Log("    could not write %s", p.u8string().c_str());
+            Log("    couldn't write %s", p.u8string().c_str());
         else
             res.statsWritten = p;
     }
@@ -1141,7 +1141,7 @@ bool AddonBuild::Convert(const AddonSpec& spec, const Bytes& donorEntry, const f
 
     const std::string relHi = Fmt("VEHICLES\\VEH_%u_HI.BNDL", vid), relLo = Fmt("VEHICLES\\VEH_%u_LO.BNDL", vid);
     if (!hi.Save(outRoot / relHi) || !lo.Save(outRoot / relLo))
-        return fail("cannot write the car files");
+        return fail("couldn't write the car's files");
     usedVehicleIds_.insert(vid);
     car.files[relHi];
     car.files[relLo];
@@ -1179,7 +1179,7 @@ AddonResult AddonBuild::Add(const AddonSpec& spec, const fs::path& outRoot, Conv
         if (RdU32(vl, vlTable + i * kRecord) == donor)
             entry.assign(vl.begin() + vlTable + i * kRecord, vl.begin() + vlTable + (i + 1) * kRecord);
     if (entry.empty())
-        return fail(Fmt("car %u is not in the car list", donor));
+        return fail(Fmt("car %u isn't in the car list", donor));
 
     CarSculpt sculpt;
     res.kept = Fits(car);
@@ -1257,7 +1257,7 @@ AddonResult AddonBuild::Add(const AddonSpec& spec, const fs::path& outRoot, Conv
     AddSpots(spec, vid, car.paints, usualPaint, res);
     if (res.newSpots) {
         if (spec.jackSpot > 0)
-            Log("    JackSpot = %d not used: the car has custom jack spots, so car %u keeps all of its spots", spec.jackSpot, donor);
+            Log("    JackSpot = %d got ignored, since this car has custom jack spots. Car %u keeps all of its spots", spec.jackSpot, donor);
     } else if (spec.jackSpot >= 0) {
         const size_t pick = spec.jackSpot == 0 ? 0 : static_cast<size_t>(spec.jackSpot - 1);
         if (pick < donorSpots.size()) {
@@ -1275,7 +1275,7 @@ AddonResult AddonBuild::Add(const AddonSpec& spec, const fs::path& outRoot, Conv
             js->SetBlock(0, std::move(jb));
             res.jackSpotRecord = static_cast<int>(rec);
         } else {
-            Log("    no free jack spot of car %u left: the add-on has none", donor);
+            Log("    all of car %u's jack spots are taken, so this car isn't parked anywhere", donor);
         }
     }
 
@@ -1374,7 +1374,7 @@ std::pair<u32, u32> AddonBuild::MenuItem(const std::string& name, const std::str
     Bytes rgba = drawn;
     std::string why;
     if (!picture.empty() && !LogoRgba(picture, rgba, &why, kThumbW, kThumbH)) {
-        Log("    %s: %s (it gets a plain picture)", name.c_str(), why.c_str());
+        Log("    %s: %s (it'll have a plain picture)", name.c_str(), why.c_str());
         rgba.clear();
     }
     return {MenuText(Capitals(name)), rgba.empty() ? MenuImage("swatch:kit", [] { return PaintSwatch(0x8A8F96); })
@@ -1531,7 +1531,7 @@ bool AddonBuild::AddStock(const StockCar& stock, u32 n, const std::vector<RimSou
                           std::string* err)
 {
     if (n >= kMostStock)
-        return Fail(err, Fmt("there is room for %u of the game's cars", kMostStock));
+        return Fail(err, Fmt("there's only room for %u of the game's cars", kMostStock));
     if (Fits(car)) {
         Keep(car, 0);
     } else {
@@ -1576,14 +1576,14 @@ AddonBuild::CarSculpt AddonBuild::ReadSculpt(const AddonSpec& spec, u32 vid)
     std::vector<std::pair<std::string, u32>> order;
     for (const auto& z : spec.zones)
         if (!made.count(Lower(z.first)))
-            Log("    Autosculpt: no .sculpt file has a zone \"%s\"", z.first.c_str());
+            Log("    Autosculpt: there's no zone called \"%s\" in any .sculpt file", z.first.c_str());
         else if (listed.insert(Lower(z.first)).second)
             order.push_back(z);
     for (const auto& z : zones)
         if (listed.insert(Lower(z.first)).second)
             order.push_back(z);
     if (order.size() >= kMaxPacks)
-        Log("    Autosculpt: the menu shows the first %d zones", static_cast<int>(kMaxPacks) - 1);
+        Log("    Autosculpt: the menu only has room for the first %d zones", static_cast<int>(kMaxPacks) - 1);
     for (const auto& [name, start] : order) {
         out.zones[Lower(name)] = static_cast<u32>(sculpt_.zones.size());
         SculptZone z;
@@ -1677,7 +1677,7 @@ u32 AddonBuild::MakeSound(const AddonSpec& spec, const fs::path& outRoot, std::s
     if (!hi.Load(idx_.game / (car + "HI.BNDL"), err) || !lo.Load(idx_.game / (car + "LO.BNDL"), err))
         return 0;
     if (!ApplySounds(spec, hi, lo, true)) {
-        Fail(err, "its files could not be used");
+        Fail(err, "its files don't work");
         return 0;
     }
     const u32 number = FreeNumber(spec.folder);
@@ -1692,7 +1692,7 @@ u32 AddonBuild::MakeSound(const AddonSpec& spec, const fs::path& outRoot, std::s
     std::error_code ec;
     fs::create_directories(outRoot / "VEHICLES", ec);
     if (!hi.Save(outRoot / SoundFile(number))) {
-        Fail(err, "cannot write its file");
+        Fail(err, "couldn't write its file");
         return 0;
     }
     return number;
@@ -1745,7 +1745,7 @@ void AddonBuild::MarkCars(Bundle& hi, Bundle& lo, u32 file, u32 vid) const
 {
     std::string why;
     if (!MarkCar(hi, Id(0x01010001, file), vid, &why) || !MarkCar(lo, Id(0x01020001, file), vid, &why))
-        Log("    TUNING will do nothing for car file %u: %s", file, why.c_str());
+        Log("    TUNING won't do anything for car file %u: %s", file, why.c_str());
 }
 
 // Converts the addon's bodykits. Each one is a full pair of car files that the game swaps in, the same way it does
@@ -1763,7 +1763,7 @@ void AddonBuild::ConvertKits(const AddonSpec& spec, u32 vid, const Numbering& nu
                 return false;
             if (!hi.Find(Id(0x01010001, donor)) || !lo.Find(Id(0x01020001, donor)) || !hi.Find(Id(0x01000000, donor)) ||
                 !lo.Find(Id(0x01000000, donor))) {
-                why = Fmt("its files are not a complete car %u", donor);
+                why = Fmt("part of car %u is missing from its files", donor);
                 return false;
             }
             const std::string key = spec.folder + "\\kits\\" + kit.name;
@@ -1777,7 +1777,7 @@ void AddonBuild::ConvertKits(const AddonSpec& spec, u32 vid, const Numbering& nu
             const u16 rimMark = PartMark(PartNumber(car.partSlot, kRims), 0);
             if (!rims.sets.empty() && !(MarkOwnRims(hi, Id(0x01010001, donor), rimMark, fits[0], &why) &&
                                         MarkOwnRims(lo, Id(0x01020001, donor), rimMark, fits[1], &why))) {
-                Log("    kit \"%s\": it keeps its own rims: %s", kit.name.c_str(), why.c_str());
+                Log("    kit \"%s\": you can't swap its rims: %s", kit.name.c_str(), why.c_str());
                 kitRims = &none;
             }
             MarkZones(sculpt, kit.hi, hi, number, vid);
@@ -1802,7 +1802,7 @@ void AddonBuild::ConvertKits(const AddonSpec& spec, u32 vid, const Numbering& nu
             }
             const std::string relHi = Fmt("VEHICLES\\VEH_%u_HI.BNDL", number), relLo = Fmt("VEHICLES\\VEH_%u_LO.BNDL", number);
             if (!hi.Save(outRoot / relHi) || !lo.Save(outRoot / relLo)) {
-                why = "cannot write its files";
+                why = "couldn't write its files";
                 return false;
             }
             int shared = 0;
@@ -1816,7 +1816,7 @@ void AddonBuild::ConvertKits(const AddonSpec& spec, u32 vid, const Numbering& nu
             Log("    kit \"%s\": file number %u, %d of %d resources shared with the car", kit.name.c_str(), number, shared,
                 static_cast<int>(hi.res.size()));
             if (missing)
-                Log("      its files don't have %d of the car's paints (or have changed them): those show as its first paint",
+                Log("      %d of the car's paints are missing or different in its files, so those show up as its first paint",
                     static_cast<int>(missing));
             usedVehicleIds_.insert(number);
             car.files[relHi];
@@ -1926,7 +1926,7 @@ void AddonBuild::AddSpots(const AddonSpec& spec, u32 vid, const std::vector<CarP
     for (const CarPaint& p : carPaints)
         paints.push_back(p.id);
     if (paints.empty()) {
-        Log("    no new jack spots: the car's files hold no paint");
+        Log("    no new jack spots: there's no paint in the car's files");
         return;
     }
     const u32 usual = std::find(paints.begin(), paints.end(), usualPaint) != paints.end() ? usualPaint : paints.front();
@@ -1969,7 +1969,7 @@ bool AddonBuild::SaveMenu(const fs::path& outRoot, std::vector<std::string>* wri
     texts.sound = name("engine sound");
     texts.note = name("exhaust note");
     texts.locked = MenuText("You can't change bodykits, parts or paint during an event or a pursuit.");
-    texts.noPublic = MenuText("Add-on cars can't join public matches, because other players don't have them. Switch to one of the game's cars first.");
+    texts.noPublic = MenuText("You can't join public matches in an addon car, because other players don't have it. Switch to a vanilla car first.");
     Bundle screen, states;
     std::string why;
     if (!screen.Load(menuScreen_, &why) || !states.Load(menuStates_, &why) || !AddCustomizePages(screen, texts, &why) ||
@@ -2093,7 +2093,7 @@ bool AddonBuild::WriteShared(const fs::path& outRoot, std::vector<std::string>* 
         }
         if (!picture(m.rec[3], rgba, kLogoW, kLogoH))
             return false;
-        Log("  new maker %s: key %08x, logo %s%s", m.name.c_str(), m.rec[0], LogoFile(m.rec[3]).c_str(),
+        Log("  new manufacturer %s: key %08x, logo %s%s", m.name.c_str(), m.rec[0], LogoFile(m.rec[3]).c_str(),
             m.logo.empty() ? " (empty: no logo picture)" : "");
     }
     for (const auto& [key, p] : menuImages_)
@@ -2108,6 +2108,6 @@ bool AddonBuild::WriteShared(const fs::path& outRoot, std::vector<std::string>* 
             written->push_back(LanguageFile(static_cast<int>(k) + 1));
     }
     if (!ok && err)
-        *err = "cannot write the merged files";
+        *err = "couldn't write the merged files";
     return ok;
 }

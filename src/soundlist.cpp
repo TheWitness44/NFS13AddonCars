@@ -54,13 +54,13 @@ std::vector<SoundFolder> SoundFolders(const fs::path& addons)
             else if (ext == ".wav" && IsInductionSoundFile(p))
                 f.whine.push_back(p);
             else if (ext == ".wav" || ext == ".gin")
-                Log("  _sounds\\%s\\%s left out: the names are those of a car's sound folder (full_1000-7000.wav, idle.wav...)",
+                Log("  _sounds\\%s\\%s left out: name it like the files in a car's sound folder (full_1000-7000.wav, idle.wav...)",
                     f.name.c_str(), NameOf(p).c_str());
         }
         std::sort(f.engine.begin(), f.engine.end());
         std::sort(f.whine.begin(), f.whine.end());
         if (f.engine.empty())
-            Log("  _sounds\\%s left out: no engine sound in it (full.wav, idle.wav...)", f.name.c_str());
+            Log("  _sounds\\%s left out: there's no engine sound in it (full_1000-7000.wav, idle.wav...)", f.name.c_str());
         else
             out.push_back(std::move(f));
     }

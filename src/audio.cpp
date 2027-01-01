@@ -151,7 +151,7 @@ Samples LoadWav(const fs::path& path)
             const u32 bytes = bits / 8, frame = bytes * channels;
             const bool pcm = format == 1 && (bits == 8 || bits == 16 || bits == 24 || bits == 32), flt = format == 3 && bits == 32;
             if (!frame || rate < 8000 || rate > 192000 || (!pcm && !flt))
-                Bad("has a WAV format this can't read: save it as 16-bit PCM");
+                Bad("is a kind of WAV this can't read, so save it as 16-bit PCM");
             Samples x((end - body) / frame);
             for (size_t i = 0; i < x.size(); ++i) {
                 double sum = 0;
@@ -170,7 +170,7 @@ Samples LoadWav(const fs::path& path)
                 }
                 x[i] = static_cast<float>(sum / channels);
                 if (!std::isfinite(x[i]))
-                    Bad("holds broken samples");
+                    Bad("has broken audio in it");
             }
             if (x.size() < rate / 20)
                 Bad("is too short");
@@ -180,7 +180,7 @@ Samples LoadWav(const fs::path& path)
         }
         at = body + size + (size & 1);
     }
-    Bad("holds no sound");
+    Bad("has no sound in it");
 }
 
 double Rms(const float* x, size_t n)

@@ -248,7 +248,7 @@ bool KeepShape(Bundle& car, std::string* why)
         }
     }
     if (!locked)
-        *why = "it has no damage behaviour, so its doors and bonnet can't be kept from swinging";
+        *why = "it has no damage behavior data, so the doors and hood are going to swing";
     return locked;
 }
 

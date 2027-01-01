@@ -77,8 +77,8 @@ got, bad = [], 0
 for k, (name, do, want) in enumerate(STEPS):
     do()
     log, took = convert(T, OUT)
-    ready = re.search(r"(\d+) add-on car\(s\) ready", log)
-    kept = log.count("unchanged: its converted files")
+    ready = re.search(r"(\d+) addon car\(s\) ready", log)
+    kept = log.count("didn't change, so it's ready as it is")
     converted = int(ready.group(1)) - kept if ready else -1
     fresh = os.path.join(W, "full%d" % k)
     shutil.copytree(T, fresh, ignore=shutil.ignore_patterns("_cache"))

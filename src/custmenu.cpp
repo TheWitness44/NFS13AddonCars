@@ -670,7 +670,7 @@ bool AddCustomizePages(Bundle& screen, const CustomizeTexts& texts, std::string*
     }
     d.SetGroups(groups);
     if (!LockPublicLink(d, screen, texts.noPublic))
-        Log("  the link to public matches stays open with an add-on car: the menu is laid out differently");
+        Log("  public matches don't get locked in an addon car, because this menu isn't laid out like the game's");
 
     const Resource like = *tierJson;
     auto json = [&](const char* widget, u32 id, const std::string& text) {

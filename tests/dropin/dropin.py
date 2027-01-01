@@ -40,9 +40,9 @@ have = {d for d in os.listdir(T) if os.path.isdir(os.path.join(T, d)) and d[0] !
 every = [f for _, _, fs in os.walk(T) for f in fs]
 checks = {
     "folders": have == WANT,
-    "eleven cars": "11 add-on car(s) ready" in first,
+    "eleven cars": "11 addon car(s) ready" in first,
     "nothing moves the second time": "nothing changed" in second and "moved into" not in second and "unpacked into" not in second,
-    "the mod is used, not the backup": "Backup inside: it holds" not in first,
+    "the mod is used, not the backup": "Backup inside: it has" not in first,
     "no programs unpacked": "setup.exe" not in every,
     "nothing outside the folder": os.listdir(W).count("evil.ini") == 0,
     "used zips put away": len(os.listdir(T + r"\_unpacked")) == 3,

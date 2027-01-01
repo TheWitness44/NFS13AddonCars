@@ -306,8 +306,8 @@ DWORD g_saveDue = 0;   // when to save what the sliders changed, so it's not on 
 
 void SaveLooks()
 {
-    std::string s = "; The bodykit, the paint and the parts chosen for each car in Customize Car, kept by NFS13AddonCars.\r\n"
-                    "; Delete a line to put that car back to stock.\r\n[Looks]\r\n";
+    std::string s = "; Everything you picked in Customize Car for each car.\r\n"
+                    "; If you delete a line, that car goes back to stock.\r\n[Looks]\r\n";
     for (const auto& [car, look] : g_looks) {
         s += Fmt("%u = %u,%u", car, look.kit, look.paint);
         for (const u32 part : look.parts)
@@ -340,7 +340,7 @@ void SaveLooks()
     }
     g_saveDue = 0;
     if (!WriteWholeFile(g_cfg.looks, Bytes(s.begin(), s.end())))
-        Say("customize: cannot write " + g_cfg.looks.u8string());
+        Say("customize: couldn't write " + g_cfg.looks.u8string());
 }
 
 // parts
@@ -623,7 +623,7 @@ bool LeaveAddonCar(u32 car)
     const DataRef options = Field<DataRef>(Field<u8*>(Field<u8*>(At(kGameOptions), 0), 40) + Field<u32>(At(kGameOptions), 4), 52);
     TakeCar(rollouts, nullptr, Field<u32>(Field<u8*>(options.res, 40) + options.off, 192));
     const bool done = !IsAddon(OwnCar(rollouts));
-    Say(Fmt("online: not everybody here has add-on car %u, so you %s %u", car, done ? "get car" : "should change from car", OwnCar(rollouts)));
+    Say(Fmt("online: not everybody here has addon car %u, so you %s %u", car, done ? "get car" : "should change from car", OwnCar(rollouts)));
     return done;
 }
 
@@ -682,7 +682,7 @@ bool KeepOutOfPublic()
     const u32 car = OwnCar(Rollouts());
     if (!IsAddon(car))
         return false;
-    Say(Fmt("online: no public match in add-on car %u", car));
+    Say(Fmt("online: you can't join a public match in addon car %u", car));
     return true;
 }
 
@@ -1241,7 +1241,7 @@ int __fastcall RegisterHook(void* self, void*, u8* registry)
     static_assert(sizeof(void*) == 4);
     const int r = g_register(self, nullptr, registry);
     if (Field<u32>(registry, kNameCount) + std::size(g_getters) > kMaxNames) {
-        Say("customize: the game has no room for the bodykit and part lists, so there are no such pages");
+        Say("customize: the game ran out of room for the bodykit and part lists, so those pages won't show up");
         return r;
     }
     AddLists(registry, std::make_integer_sequence<u32, kPartKindCount>());
@@ -1420,7 +1420,7 @@ bool InstallAll()
     for (const bool hooks : {false, true})
         for (Patch& p : g_patches)
             if ((p.detour != nullptr) == hooks && !Install(p)) {
-                Say(Fmt("customize: could not patch %s; bodykits, parts, Autosculpt, tuning and paint will misbehave", p.name));
+                Say(Fmt("customize: couldn't patch %s, so bodykits, parts, Autosculpt, tuning and paint won't work right", p.name));
                 return false;
             }
     return true;
@@ -1432,7 +1432,7 @@ DWORD WINAPI InstallThread(void*)
     const DWORD start = GetTickCount();
     while (!CodeMatches()) {
         if (GetTickCount() - start > 120000) {
-            Say("customize: this NFS13.exe is not the version bodykits, parts, Autosculpt, tuning and paint were made for, so they are off");
+            Say("customize: this mod doesn't work with this version of NFS13.exe, so bodykits, parts, Autosculpt, tuning and paint are off");
             return 0;
         }
         Sleep(1);

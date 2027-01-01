@@ -73,7 +73,7 @@ Sweep ParseGinsu(const u8* d, size_t size)
         return static_cast<double>(f);
     };
     if (size < 0x24 || std::memcmp(d, "Gnsu", 4) || (d[4] != '2' && d[4] != '3'))
-        Bad("is not a GIN file of a kind this can read (Gnsu20 or Gnsu30)");
+        Bad("isn't a kind of GIN file this can read (Gnsu20 or Gnsu30)");
     const bool v3 = d[4] == '3';   // Most Wanted (2012) has one more word, where 1 = plain 16-bit samples
     const double lo = f32(8), hi = f32(12);
     const int n = i32(16), cycles = i32(20), count = i32(24);
@@ -223,7 +223,7 @@ Sweep FollowSweep(Samples x, double from, double to)
     const Samples y = Resample(x, kRate, kLow);
     const int frames = static_cast<int>(y.size()) / kHop;
     if (frames < 100)
-        Bad("is too short for a sweep: it needs at least a second");
+        Bad("is too short, it has to be at least a second long");
     const double lo = std::min(from, to) * 0.93, hi = std::max(from, to) * 1.07;
     std::vector<double> grid(kGrid);
     for (int j = 0; j < kGrid; ++j)
@@ -269,7 +269,7 @@ Sweep FollowSweep(Samples x, double from, double to)
         if (score[k] > score[j])
             j = k;
     if (score[j] < -1e8f)
-        Bad("changes revs faster than this can follow");
+        Bad("changes revs too fast to follow");
     std::vector<double> path(frames);
     double sum = 0;
     for (int t = frames - 1; t >= 0; --t) {
@@ -278,7 +278,7 @@ Sweep FollowSweep(Samples x, double from, double to)
         j -= dir * back[static_cast<size_t>(t) * kGrid + j];
     }
     if (sum / frames < 0.3)
-        Bad(Fmt("could not be followed from %.0f to %.0f rpm (match %.2f): check the revs in its name", from, to, sum / frames));
+        Bad(Fmt("doesn't sound like it goes from %.0f to %.0f rpm (match %.2f), so check the revs in its name", from, to, sum / frames));
     std::vector<double> smooth(frames), phase(x.size()), rpm(x.size());
     for (int t = 0; t < frames; ++t) {
         double s = 0;
@@ -528,7 +528,7 @@ void Load(const EngineSoundSpec& spec, Family (&fam)[2], bool (&own)[2], std::ve
             const bool isLoop = !n.gin && n.role != kIdle && n.to == 0;
             if (n.role == kIdle) {
                 if (n.gin)
-                    Bad("must be a WAV loop");
+                    Bad("has to be a WAV loop");
                 idle = LoadWav(p);
             } else if (n.gin) {
                 Bytes b;
@@ -537,12 +537,12 @@ void Load(const EngineSoundSpec& spec, Family (&fam)[2], bool (&own)[2], std::ve
                 sweep = ParseGinsu(b.data(), b.size());
             } else {
                 if (n.from < 300 || n.from > 20000 || (n.to && (n.to < 300 || n.to > 20000)))
-                    Bad(Fmt("needs its revs in the name: %s_1000-7000.wav for a sweep, %s_2500.wav for a loop",
+                    Bad(Fmt("needs the revs in its name, like %s_1000-7000.wav for a pull or %s_2500.wav for a loop",
                             kRoleNames[n.role], kRoleNames[n.role]));
                 if (isLoop)
                     loop = {n.from, LoadWav(p)};
                 else if (std::max(n.from, n.to) < 1.3 * std::min(n.from, n.to))
-                    Bad("covers too few revs for a sweep");
+                    Bad("doesn't cover enough revs for a pull");
                 else
                     sweep = FollowSweep(LoadWav(p), n.from, n.to);
             }
@@ -606,7 +606,7 @@ bool ApplyEngineSound(const EngineSoundSpec& spec, Bundle& hi, Bundle& lo, std::
         for (int f = 0; f < 2; ++f)
             if (!own[f] && own[1 - f]) {
                 fam[f] = fam[1 - f];
-                notes.push_back(Fmt("no %s files: the %s's are used for both", kFamilies[f], kFamilies[1 - f]));
+                notes.push_back(Fmt("no %s files, so the %s's get used for both", kFamilies[f], kFamilies[1 - f]));
             }
 
         std::map<u64, Bytes> made;
@@ -614,7 +614,7 @@ bool ApplyEngineSound(const EngineSoundSpec& spec, Bundle& hi, Bundle& lo, std::
         for (int f = 0; f < 2; ++f) {
             Family& a = fam[f];
             if (!a.has[kFull])
-                Bad(Fmt("there is no full throttle sound for the %s (full_....wav or full.gin)", kFamilies[f]));
+                Bad(Fmt("there's no full throttle sound for the %s (full_....wav or full.gin)", kFamilies[f]));
             if (!a.has[kPart])
                 a.sweep[kPart] = a.sweep[kFull];
             if (!a.has[kOff])
@@ -632,7 +632,7 @@ bool ApplyEngineSound(const EngineSoundSpec& spec, Bundle& hi, Bundle& lo, std::
                 Bad(Fmt("the %s sound's %.0f-%.0f rpm don't fit the car's %.0f-%.0f", kFamilies[f], bottom, top,
                         spec.idleRpm, spec.limiterRpm));
             if (own[f] && (top < spec.limiterRpm * 0.97 || bottom > spec.idleRpm * 1.5))
-                notes.push_back(Fmt("the %s's %.0f-%.0f rpm are stretched to the car's %.0f-%.0f", kFamilies[f], bottom, top,
+                notes.push_back(Fmt("the %s's %.0f-%.0f rpm got stretched to the car's %.0f-%.0f", kFamilies[f], bottom, top,
                                     spec.idleRpm, spec.limiterRpm));
             auto put = [&](u64 id, Sweep s, double low, double high) {
                 const Resource* old = hi.Find(id);
@@ -660,11 +660,11 @@ bool ApplyEngineSound(const EngineSoundSpec& spec, Bundle& hi, Bundle& lo, std::
                     idle = IdleFromSweep(a.sweep[a.has[kOff] ? kOff : kFull]);
                 }
                 if (own[f])
-                    notes.push_back(Fmt("no idle file for the %s: made from its slowest sound", kFamilies[f]));
+                    notes.push_back(Fmt("no idle file for the %s, so it's made from the lowest revs", kFamilies[f]));
             } else if (idle.size() > 6 * kRate) {
                 idle.resize(6 * kRate);
                 idle = Seamless(idle, kRate / 12);
-                notes.push_back("the idle file is long: its first 6 seconds are looped");
+                notes.push_back("the idle file is long, so only the first 6 seconds get looped");
             }
             // the usual levels for a stock idle (median of the stock cars)
             SetLevel(idle, (f == 0 ? 0.375 : 0.305) * gainDb);

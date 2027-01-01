@@ -132,7 +132,7 @@ def case(name, parts, *flags):
             f.write("[%s]\n" % kind + "".join("OPTION %d = %s\n" % (k, ", ".join(hexed(m) for m in o)) for k, o in enumerate(options)))
     out = os.path.join(work, "out")
     log = subprocess.run([EXE, "--game", G, "--addons", os.path.join(work, "addons"), "--out", out, *flags], capture_output=True, encoding="utf8").stdout
-    if "1 add-on car(s) ready" not in log:
+    if "1 addon car(s) ready" not in log:
         return name, ["the car isn't ready"], log
     bad = []
     manifest = open(os.path.join(work, r"addons\_cache\manifest_out.ini"), encoding="utf8").read()

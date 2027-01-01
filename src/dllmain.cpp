@@ -73,7 +73,7 @@ void Tell(SetupWindow& window, const Problems& problems, const fs::path& toldPat
     if (problems.size() > kMost)
         message += Fmt("\nand %d more\n", static_cast<int>(problems.size() - kMost));
     if (!all.empty() && !window.Finish("These didn't work as addon cars:\n" + message +
-                                       "\nThe game starts without them. addons\\NFS13AddonCars.log has the details."))
+                                       "\nThe game launches without them. addons\\NFS13AddonCars.log has the details."))
         return;   // nobody saw it, so show it again next time
     WriteWholeFile(toldPath, Bytes(all.begin(), all.end()));
 }
@@ -108,7 +108,7 @@ void Start()
         opt.mergeWithMods = true;
         Log("mode: NFS13Fix (the cars are served from the mods folder)");
         if (GetModuleHandleW(L"NFS13Fix.asi"))
-            Log("note: NFS13Fix started before this plugin; if new cars are missing, start the game once more");
+            Log("note: NFS13Fix loaded before this mod, so if a new car is missing, launch the game one more time");
     } else {
         opt.outRoot = addons / L"_generated";
         opt.mergeWithMods = false;
@@ -118,7 +118,7 @@ void Start()
     if (opt.spots == kMostSpots)
         Log("jack spots: the game has room for %d", opt.spots);
     else
-        Log("jack spots: this NFS13.exe is not the version the longer list was made for, so there is room for %d", opt.spots);
+        Log("jack spots: this mod doesn't work with this version of NFS13.exe, so there's only room for %d", opt.spots);
     SetupWindow window(game / L"NFS13AddonCars.exe");
     const bool windows = settings.Get("AddonCars", "Window", "1") != "0";
     if (windows)
@@ -127,9 +127,9 @@ void Start()
     try {
         r = RunAddons(opt);
     } catch (const std::exception& e) {
-        Log("stopped by an error: %s; the game starts without add-on cars", e.what());
+        Log("something went wrong: %s. The game launches without addon cars", e.what());
     } catch (...) {
-        Log("stopped by an unknown error; the game starts without add-on cars");
+        Log("something went wrong, no idea what. The game launches without addon cars");
     }
     if (windows)
         Tell(window, r.problems, addons / L"_cache" / L"told.txt");

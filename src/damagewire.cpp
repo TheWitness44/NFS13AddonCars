@@ -926,23 +926,23 @@ bool WireDamage(Bundle& car, const Bundle& stockCar, WireReport& out, std::strin
     out = {};
     DamageRig rig, own;
     if (!ReadDamageRig(stockCar, rig, why)) {
-        *why = "the stock car: " + *why;
+        *why = "the vanilla car: " + *why;
         return false;
     }
     if (!ReadDamageRig(car, own, why))
         return false;
     if (own.parents != rig.parents) {
-        *why = "its skeleton is not the stock car's";
+        *why = "it doesn't have the vanilla car's skeleton";
         return false;
     }
     Stock stock;
     if (!stock.Load(stockCar, rig)) {
-        *why = "the stock car has no body to take the damage from";
+        *why = "the vanilla car doesn't have a body to copy the damage from";
         return false;
     }
     Body whole;
     if (!Biggest(car, rig.parents.size(), whole)) {
-        *why = "none of its meshes has bones and weights: export it with the stock car's vertex layout";
+        *why = "none of its meshes have bones and weights, so export it with the vanilla car's vertex layout";
         return false;
     }
     stock.FitTo(whole);

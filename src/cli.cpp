@@ -52,12 +52,12 @@ static int MakeSculptFile(const fs::path& path, const std::vector<std::pair<std:
     SculptFile file;
     std::string why;
     if (!car.Load(path, &why) || !MakeSculpt(car, zones, file, &why)) {
-        Log("no .sculpt file made: %s", why.c_str());
+        Log("couldn't make the .sculpt file: %s", why.c_str());
         return 1;
     }
     const fs::path out = SculptPath(path);
     if (!file.Save(out)) {
-        Log("cannot write %s", out.u8string().c_str());
+        Log("couldn't write %s", out.u8string().c_str());
         return 1;
     }
     Log("%s: %d zone(s) on %d mesh(es)", out.u8string().c_str(), static_cast<int>(file.zones.size()), static_cast<int>(file.parts.size()));
@@ -72,7 +72,7 @@ static int CheckDamageOf(const std::vector<fs::path>& cars)
         DamageReport report;
         std::string why;
         if (!car.Load(path, &why) || !CheckDamage(car, report, &why)) {
-            Log("%s: not checked: %s", path.u8string().c_str(), why.c_str());
+            Log("%s: couldn't check it: %s", path.u8string().c_str(), why.c_str());
             ++bad;
             continue;
         }
@@ -82,7 +82,7 @@ static int CheckDamageOf(const std::vector<fs::path>& cars)
                                              : Fmt("bone %u (comes off at %u %% %s damage)", bone, it->second.percent, DamageZone(it->second.zone));
         };
         const bool clean = report.faults.empty();
-        Log("%s: %s", path.u8string().c_str(), !clean ? "a crash will stretch it" : report.loose ? "comes apart cleanly" : "keeps its shape, nothing comes off");
+        Log("%s: %s", path.u8string().c_str(), !clean ? "it'll stretch when it crashes" : report.loose ? "comes apart cleanly" : "keeps its shape, nothing comes off");
         bad += !clean;
         for (const auto& [key, f] : report.faults)
             Log("    model %08X: %u points and %u edges between %s and %s, around %.2f left, %.2f up, %.2f forward",
@@ -161,7 +161,7 @@ static bool KeepShapeOf(const fs::path& path)
     bool ok = car.Load(path, &why) && KeepShape(car, &why);
     if (ok && !(ok = KeepOld(path) && car.Save(path)))
         why = "it can't be written";
-    Log("%s: %s", path.u8string().c_str(), ok ? "dents and scratches only" : ("left as it is: " + why).c_str());
+    Log("%s: %s", path.u8string().c_str(), ok ? "dents and scratches only" : ("didn't change it: " + why).c_str());
     return ok;
 }
 
@@ -169,7 +169,7 @@ static bool WireDamageOf(const fs::path& path, const fs::path& game)
 {
     const std::string name = path.u8string();
     const auto fail = [&](const std::string& text) {
-        Log("%s: left as it is: %s", name.c_str(), text.c_str());
+        Log("%s: didn't change it: %s", name.c_str(), text.c_str());
         return false;
     };
     Bundle car, stock;
@@ -178,9 +178,9 @@ static bool WireDamageOf(const fs::path& path, const fs::path& game)
     const fs::path stockPath = game / L"VEHICLES" / path.filename();
     std::error_code ec;
     if (!fs::exists(stockPath, ec))
-        return fail("the game has no " + stockPath.filename().u8string() + ": name it after the stock car it was made from");
+        return fail("the game has no " + stockPath.filename().u8string() + ". The number in the name has to be the vanilla car it was made from");
     if (!stock.Load(stockPath, &why))
-        return fail("the stock car: " + why);
+        return fail("the vanilla car: " + why);
     if (!car.Load(path, &why) || !WireDamage(car, stock, report, &why))
         return fail(why);
     DamageRig rig;
@@ -188,7 +188,7 @@ static bool WireDamageOf(const fs::path& path, const fs::path& game)
     const fs::path sculpt = SculptPath(path);
     const bool sculpted = fs::exists(sculpt, ec);
     if (!KeepOld(path) || (sculpted && !KeepOld(sculpt)))
-        return fail("no copy of it could be kept next to it");
+        return fail("couldn't make a backup of it first");
     if (!car.Save(path))
         return fail("it can't be written");
     Log("%s: %u models wired, %u points added along the cuts", name.c_str(), report.models, report.points);
@@ -202,7 +202,7 @@ static bool WireDamageOf(const fs::path& path, const fs::path& game)
         const auto it = rig.pieces.find(p.bone);
         what += it == rig.pieces.end() ? "" : Fmt(" (comes off at %u %% %s damage)", it->second.percent, DamageZone(it->second.zone));
         if (p.area > 0)
-            Log("    bone %2u%s: %.2f m2, %.2f on the stock car", p.bone, what.c_str(), p.area, p.stockArea);
+            Log("    bone %2u%s: %.2f m2, %.2f on the vanilla car", p.bone, what.c_str(), p.area, p.stockArea);
         else
             Log("    bone %2u%s: not found on this car", p.bone, what.c_str());
     }
@@ -233,7 +233,7 @@ static int WireDamageOf(const std::vector<fs::path>& paths, const fs::path& game
         }
     }
     if (cars.empty()) {
-        Log("no car files (VEH_<number>_HI.BNDL, VEH_<number>_LO.BNDL) there");
+        Log("there aren't any car files in there (VEH_<number>_HI.BNDL, VEH_<number>_LO.BNDL)");
         return 1;
     }
     bool ok = true;
@@ -281,7 +281,7 @@ int wmain(int argc, wchar_t** argv)
         }
         else if (a == L"--test-redirect") testRedirect = next();
         else {
-            fwprintf(stderr, L"unknown argument %s\n", a.c_str());
+            fwprintf(stderr, L"don't know what %s means\n", a.c_str());
             return 2;
         }
     }
@@ -322,7 +322,7 @@ int wmain(int argc, wchar_t** argv)
         opt.addons = opt.game / L"addons";
     if (opt.outRoot.empty()) {
         if (GameRunning()) {
-            fwprintf(stderr, L"the game is running: close it first (it reads the mods folder this would change)\n");
+            fwprintf(stderr, L"the game is running, so close it first\n");
             return 5;
         }
         opt.outRoot = opt.game / L"mods";

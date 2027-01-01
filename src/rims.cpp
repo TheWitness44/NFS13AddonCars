@@ -406,7 +406,7 @@ bool ReadRims(const Bundle& car, u64 spec, RimSet& out, std::string* why)
     std::vector<Wheel> wheels;
     std::array<const Wheel*, 2> axles = {};
     if (!r || !ReadWheels(*r, wheels) || !Axles(wheels, axles))
-        return Fail(why, "its wheels are not where a car of the game has them");
+        return Fail(why, "its wheels aren't set up like the vanilla cars' are");
     std::vector<const Resource*> todo;
     std::set<u64> seen;
     const auto uses = [&](const Resource& user) {
@@ -418,7 +418,7 @@ bool ReadRims(const Bundle& car, u64 spec, RimSet& out, std::string* why)
     for (u32 axle = 0; axle < 2; ++axle) {
         std::vector<Part> parts;
         if (!Look(car, *axles[axle], parts, out.wheels[axle]))
-            return Fail(why, "its rims can't be told from the rest of the wheels");
+            return Fail(why, "there's no way to tell its rims from the rest of the wheels");
         for (size_t j = 0; j < parts.size(); ++j) {
             if (parts[j] != Part::Rim && parts[j] != Part::Disc)
                 continue;
@@ -448,14 +448,14 @@ bool MarkOwnRims(Bundle& car, u64 spec, u16 mark, RimFit& out, std::string* why)
     std::vector<Wheel> wheels;
     std::array<const Wheel*, 2> axles = {};
     if (!r || !ReadWheels(*r, wheels) || !Axles(wheels, axles))
-        return Fail(why, "its wheels are not where a car of the game has them");
+        return Fail(why, "its wheels aren't set up like the vanilla cars' are");
     std::set<u64> rims, others;
     std::vector<const Resource*> shown;
     for (const Wheel& w : wheels) {
         std::vector<Part> parts;
         WheelShape shape;
         if (!Look(car, w, parts, shape))
-            return Fail(why, "its rims can't be told from the rest of the wheels");
+            return Fail(why, "there's no way to tell its rims from the rest of the wheels");
         for (size_t j = 0; j < parts.size(); ++j) {
             (parts[j] == Part::Rim ? rims : others).insert(w.models[j]);
             if (&w == axles[0] && parts[j] == Part::Rim)
@@ -465,7 +465,7 @@ bool MarkOwnRims(Bundle& car, u64 spec, u16 mark, RimFit& out, std::string* why)
             out.wheels[w.axle] = shape;
     }
     if (std::any_of(rims.begin(), rims.end(), [&](u64 id) { return others.count(id) || car.Find(id)->Block(0).size() < kModelMark + 2; }))
-        return Fail(why, "its rims share models with the rest of the wheels");
+        return Fail(why, "its rims are in the same models as the rest of the wheels");
     out.picture = Picture(shown, out.wheels[0]);
     for (const u64 id : rims) {
         Resource* model = car.Find(id);
@@ -482,17 +482,17 @@ bool MarkCar(Bundle& car, u64 spec, u32 number, std::string* why)
     std::vector<Wheel> wheels;
     std::array<const Wheel*, 2> axles = {};
     if (!r || !ReadWheels(*r, wheels) || !Axles(wheels, axles))
-        return Fail(why, "its wheels are not where a car of the game has them");
+        return Fail(why, "its wheels aren't set up like the vanilla cars' are");
     Bytes body = r->Block(0);
     if (RdU32(body, kSpecCar) || RdU32(body, kSpecTyres))
-        return Fail(why, "its graphics record is laid out differently from the game's");
+        return Fail(why, "its graphics record isn't laid out like the vanilla cars' are");
     for (size_t axle = 0; axle < 2; ++axle) {
         Tyre tyre;
         const Resource* model = car.Find(axles[axle]->models[0]);   // the others are inside of it
         const auto near = model ? Meshes(car, *model) : std::vector<const Resource*>();
         std::vector<Mesh> list;
         if (near.empty() || !ReadMeshes(*near.front(), list))
-            return Fail(why, "its tyres can't be read");
+            return Fail(why, "its tires can't be read");
         const Bytes& data = near.front()->Block(1);
         for (const Mesh& m : list)
             tyre.radius = std::max(tyre.radius, Reach(data, m).out);
@@ -515,7 +515,7 @@ bool AddRims(Bundle& car, u64 spec, const RimFit& fit, const std::vector<const R
     std::vector<Wheel> wheels;
     Resource* specRes = car.Find(spec);
     if (!specRes || !ReadWheels(*specRes, wheels) || specRes->impOff + 16ull * specRes->impCount > specRes->Block(0).size())
-        return Fail(why, "its wheels are not where a car of the game has them");
+        return Fail(why, "its wheels aren't set up like the vanilla cars' are");
     const auto add = [&](const Resource& r) {
         if (!car.Find(r.id))
             car.res.push_back(r);

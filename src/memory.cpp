@@ -108,7 +108,7 @@ std::string RaiseCarMemory(u32 graphicsMB, u32 mainMB)
     Bank* cars = root ? FindBank(root, "Cars", kCarsIndex) : nullptr;
     u8* pool = cars ? FindRecord("CarPool", kCarPool, kCarsIndex) : nullptr;
     if (!pool)
-        return "car memory: the game's memory map was not found, left as it is";
+        return "car memory: couldn't find the game's memory map, so it didn't get raised";
     // Rims from other cars add about 20 resources per set to every car file. That takes a stock car from 200 to 400,
     // and the game has room for about 12 of those on the road at once.
     const std::string room = RaisePool("CarPool", kCarPool, "Cars", kCarsIndex, 8, 6600, 5300);

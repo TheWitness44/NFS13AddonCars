@@ -62,7 +62,7 @@ def main():
     os.makedirs(addons)
     run = lambda: subprocess.run([exe, "--game", game, "--addons", addons, "--out", out, "--stock-cars"], capture_output=True, encoding="utf8").stdout
     log = run()
-    bad = [line for line in log.splitlines() if "only its paints" in line or "no other rims" in line or "will do nothing" in line]
+    bad = [line for line in log.splitlines() if "only change its paint" in line or "no other rims" in line or "won't do anything" in line]
     if "nothing changed" not in run():
         bad.append("it is done again at the next start")
     manifest = open(os.path.join(addons, "_cache", "manifest_out.ini"), encoding="utf8").read()

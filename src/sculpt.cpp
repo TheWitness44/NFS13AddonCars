@@ -169,7 +169,7 @@ bool SculptFile::Load(const fs::path& p, std::string* why)
             return true;
     }
     if (why)
-        *why = "it is damaged, or made by another version of NFS13AddonCars.exe";
+        *why = "it's damaged, or a different version of NFS13AddonCars.exe made it";
     return false;
 }
 
@@ -272,7 +272,7 @@ bool MakeSculpt(const Bundle& car, const std::vector<std::pair<std::string, fs::
                     part.pulls.push_back(std::move(pull));
             }
             if (!same)
-                return fail(Fmt("%s: mesh %02X_%02X_%02X_%02X has other points or faces than the car's: only move points, and export both "
+                return fail(Fmt("%s: mesh %02X_%02X_%02X_%02X doesn't have the same points or faces as the car's. Only move points, and export both "
                                 "the same way", name.c_str(), id & 255, id >> 8 & 255, id >> 16 & 255, id >> 24));
             // Two exports can have slightly different lighting on a point without the zone doing anything, so at
             // least one point has to move.
@@ -287,7 +287,7 @@ bool MakeSculpt(const Bundle& car, const std::vector<std::pair<std::string, fs::
             std::move(part.pulls.begin(), part.pulls.end(), std::back_inserter(known.pulls));
         }
         if (!points)
-            return fail(Fmt("%s: nothing in %s is another shape than in the car", name.c_str(), path.u8string().c_str()));
+            return fail(Fmt("%s: nothing in %s has a different shape than the car", name.c_str(), path.u8string().c_str()));
         Log("  %s: %zu points move", name.c_str(), points);
         out.zones.push_back(name);
     }
@@ -308,7 +308,7 @@ int MarkSculpt(Bundle& car, const SculptFile& file, u32 vehicle, u32 carNumber, 
             for (size_t k = 0; fits && k < meshes.size(); ++k)
                 fits = meshes[k].count == p.meshes[k].vertices && meshes[k].stride == p.meshes[k].stride;
             if (!fits) {
-                Log("    Autosculpt: mesh %02X_%02X_%02X_%02X is not the one the .sculpt file was made for", p.id & 255, p.id >> 8 & 255,
+                Log("    Autosculpt: mesh %02X_%02X_%02X_%02X isn't the one the .sculpt file was made for", p.id & 255, p.id >> 8 & 255,
                     p.id >> 16 & 255, p.id >> 24);
                 continue;
             }

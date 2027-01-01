@@ -48,7 +48,7 @@ constexpr PartKind kPartKinds[] = {
 constexpr u32 kPartKindCount = static_cast<u32>(std::size(kPartKinds));
 constexpr u32 kRims = 2;   // these come from other cars (rims.hpp) and not from the car's models
 constexpr u32 kFirstPageKinds = 3;   // the kinds that have a link on the first page
-static_assert(kPartKindCount - kFirstPageKinds <= 8, "the BODY PARTS page is full");
+static_assert(kPartKindCount - kFirstPageKinds <= 8, "there's no room left on the BODY PARTS page");
 constexpr u32 kPartGroups = 0x80000000;   // higher than any number the game and the converter use
 constexpr u32 PartGroupId(u32 car, u32 kind) { return kPartGroups | (kind + 1) << 24 | car; }   // car numbers are 24 bits
 constexpr u32 PartGroupCar(u32 group) { return group & 0xFFFFFF; }

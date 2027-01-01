@@ -106,7 +106,7 @@ bool InstallRedirects(const fs::path& game, const std::vector<std::pair<std::str
     void* a = GetProcAddress(kb, "CreateFileA");
     g_origW = reinterpret_cast<CreateFileWFn>(HotPatch(w, reinterpret_cast<void*>(&HookW)));
     if (!g_origW) {
-        Log("redirect: CreateFileW has no hot-patch point here; nothing can be served without NFS13Fix");
+        Log("redirect: CreateFileW can't be patched here, so addon cars won't work without NFS13Fix");
         return false;
     }
     g_origA = reinterpret_cast<CreateFileAFn>(HotPatch(a, reinterpret_cast<void*>(&HookA)));

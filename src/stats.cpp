@@ -123,7 +123,7 @@ struct StatsCar {
         }
         physical = (0x01000002ull << 32) | vid;
         if (!handling || !hi.Find(physical)) {
-            *why = "the car has no handling record of its own";
+            *why = "there's no handling data in the car's files";
             return false;
         }
         for (u64 rid : {handling, physical})
@@ -225,7 +225,7 @@ bool ApplyStatsIni(const Ini& ini, u32 vid, Bundle& hi, Bundle& lo, Bytes& entry
         bool ok;
         const double v = Num(ini.Get("Menu", m.key), &ok);
         if (!ok)
-            return fail(Fmt("Menu.%s is not a number", m.key));
+            return fail(Fmt("Menu.%s isn't a number", m.key));
         const double old = Read(entry, 4 * m.word, m.fmt);
         Write(entry, 4 * m.word, m.fmt, v);
         const double now = Read(entry, 4 * m.word, m.fmt);
@@ -248,7 +248,7 @@ bool ApplyStatsIni(const Ini& ini, u32 vid, Bundle& hi, Bundle& lo, Bytes& entry
         loSame = loSame && l && l->Block(0) == bodies[rid];
     }
     if (!loSame)
-        changes.push_back("note: the LO file's handling differs from the HI file's; only the HI file was changed");
+        changes.push_back("note: the LO file has different handling than the HI file, so only the HI file got changed");
     auto put = [&](u64 rid, u32 off, Fmt_ f, double v, const std::string& label) {
         Bytes& b = bodies[rid];
         if (off + 4 > b.size())
@@ -338,11 +338,11 @@ bool ApplyStatsIni(const Ini& ini, u32 vid, Bundle& hi, Bundle& lo, Bytes& entry
         for (const auto& [key, value] : adv->second) {
             auto k = known.find(key);
             if (k == known.end())
-                return fail("unknown Advanced key: " + key);
+                return fail("there's nothing called this under [Advanced]: " + key);
             bool ok;
             const double v = Num(value, &ok);
             if (!ok)
-                return fail("Advanced." + key + " is not a number");
+                return fail("Advanced." + key + " isn't a number");
             put(k->second.rid, k->second.off, k->second.fmt, v, "Advanced." + key);
         }
     }

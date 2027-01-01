@@ -387,7 +387,7 @@ bool ApplyInductionSound(const InductionSoundSpec& spec, u32 donor, Bundle& hi, 
         auto car = [&](u32 id) -> const Bundle& {
             const Bundle* b = stock(id);
             if (!b)
-                Bad(Fmt("there is no stock car %u", id));
+                Bad(Fmt("there's no vanilla car %u", id));
             return *b;
         };
         Additions add(hi);
@@ -402,11 +402,11 @@ bool ApplyInductionSound(const InductionSoundSpec& spec, u32 donor, Bundle& hi, 
                 return other;
             const u32 id = static_cast<u32>(std::strtoul(value.c_str(), nullptr, 10));
             if (!id)
-                Bad(Fmt("%s = %s is not a stock car's number or none", key, value.c_str()));
+                Bad(Fmt("%s = %s isn't a vanilla car's number or none", key, value.c_str()));
             const Bundle& from = car(id);
             const u64 record = WhineOf(from, id);
             if (!record)
-                Bad(Fmt("%s = %u: that car has no turbo or supercharger sound", key, id));
+                Bad(Fmt("%s = %u: that car doesn't have a turbo or supercharger sound", key, id));
             other = Read(from, record);
             for (const u64 s : other.blowOff)
                 add.Take(from, s);
@@ -469,7 +469,7 @@ bool ApplyInductionSound(const InductionSoundSpec& spec, u32 donor, Bundle& hi, 
                     if (Loudness(x) < 1e-4)
                         Bad("is silent");
                     if ((n.kind == kSpool ? spool : blow[n.level < 0 ? 4 : n.level]).size() == 8)
-                        Bad("is one too many: a sound can have 8 takes");
+                        Bad("is one too many, you can have up to 8 of a sound");
                     (n.kind == kSpool ? spool : blow[n.level < 0 ? 4 : n.level]).push_back(std::move(x));
                 }
             } catch (const std::exception& e) {

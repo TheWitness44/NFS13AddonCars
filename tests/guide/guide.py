@@ -20,7 +20,7 @@ def check(ini, name):
     shutil.copy(os.path.join(game, "VEHICLES", "VEH_122675_HI.BNDL"), car)
     open(os.path.join(car, "addon.ini"), "w", encoding="utf8").write(ini)
     p = subprocess.run([EXE, "--check-car", car, "--game", game], capture_output=True, encoding="utf8")
-    return [name + ": " + line for line in p.stdout.splitlines() if "means nothing" in line or line.startswith("PROBLEM")]
+    return [name + ": " + line for line in p.stdout.splitlines() if "isn't something this version knows" in line or line.startswith("PROBLEM")]
 
 
 blocks = [re.sub(r"^   ", "", b, flags=re.M) for b in re.findall(r"^ *```ini\n(.*?)^ *```", guide, re.M | re.S)]

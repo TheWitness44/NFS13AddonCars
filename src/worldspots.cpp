@@ -99,7 +99,7 @@ bool WorldSpots::Add(const SpotSpec& s, u32 vid, u32 paint, std::string* err)
         return false;
     };
     if (listed_ + Added() >= limit_)
-        return fail(Fmt("the game has room for %d jack spots and all are taken", limit_));
+        return fail(Fmt("the game only has room for %d jack spots, and they're all taken", limit_));
     const Bytes& b = bundle_.Find(kTriggerRes)->Block(0);
     if (!ReadGrid(b).Holds(s.pos[0], s.pos[2]))
         return fail(Fmt("%.1f, %.1f, %.1f is outside the city", s.pos[0], s.pos[1], s.pos[2]));
@@ -267,6 +267,6 @@ bool WorldSpots::SaveTriggers(const fs::path& path, std::string* err)
     if (bundle_.Save(path))
         return true;
     if (err)
-        *err = "cannot write the world file";
+        *err = "couldn't write the world file";
     return false;
 }

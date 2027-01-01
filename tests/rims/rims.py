@@ -30,7 +30,7 @@ def case(name, setup, options, *flags):
     setup(os.path.join(work, "addons"), car)
     log = subprocess.run([EXE, "--game", G, "--addons", os.path.join(work, "addons"), "--out", os.path.join(work, "out"), *flags],
                          capture_output=True, encoding="utf8").stdout
-    bad = [] if "1 add-on car(s) ready" in log else ["the car isn't ready"]
+    bad = [] if "1 addon car(s) ready" in log else ["the car isn't ready"]
     shown = re.search(r"(\d+) rims", log)
     if int(shown[1] if shown else 0) != options:
         bad.append("%s rims in the menu, not %d" % (shown[1] if shown else 0, options))
