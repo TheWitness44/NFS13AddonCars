@@ -47,7 +47,8 @@ There's more on all of this in addons\README.txt. If you want to make a car your
 
 ONLINE
 You can't join public matches in an addon car. You can use them with friends, as long as everybody in the lobby has this
-mod and the same car with the same folder name. Other people won't see your rims, parts, tuning or paint.
+mod and the same car with the same folder name. The rims, parts, tuning and paint you picked are off while you're
+online, for you and everybody else. They come back when you leave.
 
 
 SETTINGS
