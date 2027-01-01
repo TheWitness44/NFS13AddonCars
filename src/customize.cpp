@@ -52,6 +52,9 @@
 // page, but on a slider page they pull the zone instead. 0x7F50E0 turns buttons into those events, and there's a byte
 // in a button's data that makes it repeat while you hold it.
 //
+// Pictures: 0x799350 loads the ones the screen's lists ask for. It has 22 slots, and asking for more at once makes it
+// write past its list. 0x8183B0 updates Easy Drive every frame, so that's where we see which list is open.
+//
 // Stance: 0x8E14C0 gets where each wheel is on the car every frame, for drawing (stance.hpp).
 //
 // Exhaust note: cars get their sound volumes from 0x5A2260... and 0x575130, and their filter settings from 0x575200
@@ -504,6 +507,7 @@ using EnterFn = void(__fastcall*)(u8* state, void*);                            
 using IsNewFn = u32(__fastcall*)(void* progression, void*, u32 id);                    // 0x6FC810
 using SpotsFn = char(__fastcall*)(u8* spots, void*);                                    // 0x7615F0
 using DriveFn = char(__fastcall*)(u8* drive, void*, const char* event, const char* argument);   // 0x8179D0
+using DriveUpdateFn = void(__fastcall*)(u8* drive, void*, int a, float seconds, int b);     // 0x8183B0
 using ButtonsFn = u32(__fastcall*)(u8* buttons, void*, void* pads);                     // 0x7F50E0
 using TellFn = u32(__fastcall*)(u8* events, void*, u32 widget, const char* event, const char* argument);   // 0x7EE0A0
 using HashFn = u32(__cdecl*)(const char* text);                                          // 0x9ED180
@@ -529,6 +533,7 @@ SpotAllowedFn g_spotAllowed;
 StateFn g_startSearch, g_search, g_onlineCars;
 PartySearchFn g_partySearch;
 DriveFn g_drive;
+DriveUpdateFn g_driveUpdate;
 ButtonsFn g_buttons;
 TellFn TellWidget;
 HashFn Hash;
@@ -1074,6 +1079,78 @@ u32 __fastcall ButtonsHook(u8* buttons, void*, void* pads)
     return g_buttons(buttons, nullptr, pads);
 }
 
+// The list that's open in Easy Drive, as the hash of its count property, and the row under the cursor.
+constexpr u32 kDriveLength = 0x834 + 0x40;   // the path of the first source's length, one hash for each name in it
+u32 g_openList = 0;
+int g_openRow = 0;
+
+void __fastcall DriveUpdateHook(u8* drive, void*, int a, float seconds, int b)
+{
+    g_driveUpdate(drive, nullptr, a, seconds, b);
+    const bool open = !drive[kDriveClosing] && Field<u32>(drive, kDriveSources) && Field<u32>(drive, kDriveLength) == Hash("Rollouts");
+    const u32 list = open ? Field<u32>(drive, kDriveLength + 4) : 0;
+    const int row = Field<int>(drive, kDriveItem);   // -1 right after the cursor moved
+    if (list != g_openList || row >= 0)
+        g_openRow = std::max(row, 0);
+    g_openList = list;
+}
+
+const Group* OpenGroup(u8* rollouts)
+{
+    if (const u32 car = g_openList ? ChosenCar(rollouts) : 0) {
+        if (g_openList == Hash(KIT_COUNT_PROPERTY))
+            return Kits(rollouts, car);
+        if (g_openList == Hash(SOUND_COUNT_PROPERTY))
+            return FindGroup(rollouts, kSoundMenu);
+        for (u32 kind = 0; kind < kPartKindCount; ++kind)
+            if (g_openList == Hash(kPartKinds[kind].count))
+                return Parts(rollouts, car, kind);
+    }
+    return Paints(rollouts, OwnCar(rollouts));
+}
+
+// 22 slots minus the 4 that jack spots can use. The menu shows 10 rows, so this always covers them.
+constexpr size_t kMaxPictures = 18;
+std::vector<u32> g_pictures;
+
+// the game asks for this before the pictures
+u8 __cdecl PictureCount(u8* rollouts, int* out, int)
+{
+    g_pictures.clear();
+    const Group* g = OpenGroup(rollouts);
+    const int count = g ? g->count : 0, row = std::min(g_openRow, count - 1);
+    const auto add = [&](int k) {
+        const u32 image = k >= 0 && k < count && g->packs[k] ? g->packs[k]->image : 0;
+        if (image && g_pictures.size() < kMaxPictures && std::find(g_pictures.begin(), g_pictures.end(), image) == g_pictures.end())
+            g_pictures.push_back(image);
+    };
+    for (int away = 0; away < count; ++away) {
+        add(row - away);
+        add(row + away);
+    }
+    *out = static_cast<int>(g_pictures.size());
+    return 1;
+}
+
+u8 __cdecl PictureAt(u8*, u32* out, int index)
+{
+    *out = index >= 0 && index < static_cast<int>(g_pictures.size()) ? g_pictures[index] : 0;
+    return 1;
+}
+
+constexpr u32 kPaintPictureAt = 0x69B8F0;   // the getter of AvailablePaints
+using PictureFn = u8(__cdecl*)(u8* rollouts, u32* out, int index);
+PictureFn g_paintPictureAt;
+
+// the same for the game's other screens, which ask for all the paints
+u8 __cdecl PaintPictureAt(u8* rollouts, u32* out, int index)
+{
+    if (index < static_cast<int>(kMaxPictures))
+        return g_paintPictureAt(rollouts, out, index);
+    *out = 0;
+    return 1;
+}
+
 // The group a page lists for your car. Page 0 is its kits, and the others are a kind of part each.
 template <u32 Page> u32 ListedGroup(u8* rollouts)
 {
@@ -1188,7 +1265,8 @@ u8 __cdecl TunePages(u8* rollouts, int* out, int)
 // fills up. The table of names has room for 1810.
 constexpr u32 kGetters = 4 * 19980, kGetterCount = 4 * 21088, kNameCount = 4 * 18389, kMaxNames = 1810;
 constexpr u32 kListGetters = 3;
-void* g_getters[kListGetters * (4 + kPartKindCount) + 5];
+constexpr u32 kOtherGetters = 7;
+void* g_getters[kListGetters * (4 + kPartKindCount) + kOtherGetters];
 
 constexpr int kBool = 9, kFloat = 8;
 
@@ -1227,10 +1305,12 @@ template <u32... Kind> void AddLists(u8* registry, std::integer_sequence<u32, Ki
             (void*)&TuneCount<kStanceMenu>, (void*)&TuneData<kStanceMenu>, (void*)&TuneShares<kStanceSliders>, kFloat);
     AddList(registry, g_getters + kListGetters * (sizeof...(Kind) + 3), NOTE_COUNT_PROPERTY, NOTE_DATA_PROPERTY, NOTE_SHARES_PROPERTY,
             (void*)&TuneCount<kNoteMenu>, (void*)&TuneData<kNoteMenu>, (void*)&TuneShares<kNoteSliders>, kFloat);
-    const u32 kept = GettersTo(registry, std::end(g_getters) - 5);
+    const u32 kept = GettersTo(registry, std::end(g_getters) - kOtherGetters);
     AddProperty(registry, nullptr, "RolloutManager", ADDON_PROPERTY, nullptr, (void*)&InAddonCar, 1, kBool, 1, ADDON_PROPERTY);
     AddCount(registry, SOUND_COUNT_PROPERTY, (void*)&TuneCount<kSoundMenu>);
     AddProperty(registry, nullptr, "RolloutManager", SOUND_DATA_PROPERTY, nullptr, (void*)&TuneData<kSoundMenu>, -1, 26, 2, SOUND_DATA_PROPERTY);
+    AddCount(registry, PICTURE_COUNT_PROPERTY, (void*)&PictureCount);
+    AddProperty(registry, nullptr, "RolloutManager", PICTURES_PROPERTY, nullptr, (void*)&PictureAt, -1, 15, 2, PICTURES_PROPERTY);   // same as AvailablePaints
     AddCount(registry, BODY_COUNT_PROPERTY, (void*)&BodyPartCount);
     AddCount(registry, TUNE_COUNT_PROPERTY, (void*)&TunePages);
     Field<u32>(registry, kGetterCount) = kept;
@@ -1245,6 +1325,11 @@ int __fastcall RegisterHook(void* self, void*, u8* registry)
         return r;
     }
     AddLists(registry, std::make_integer_sequence<u32, kPartKindCount>());
+    for (u32 k = 0; k < Field<u32>(registry, kGetterCount); ++k)
+        if (void*& getter = Field<void*>(registry, kGetters + 4 * k); getter == At(kPaintPictureAt)) {
+            g_paintPictureAt = reinterpret_cast<PictureFn>(getter);
+            getter = (void*)&PaintPictureAt;
+        }
     Say("customize: the bodykit and part lists are ready");
     return r;
 }
@@ -1324,6 +1409,7 @@ Patch g_patches[] = {
     {"PartySearch", 0x6747D0, 6, {0x8B, 0x0D, 0x58, 0xDB, 0x0E, 0x01}, (void*)&PartySearchHook, (void**)&g_partySearch},
     {"OnlineCars", 0x8134C0, 6, {0x55, 0x8B, 0xEC, 0x83, 0xE4, 0xF8}, (void*)&OnlineCarsHook, (void**)&g_onlineCars},
     {"Drive", 0x8179D0, 10, {0x56, 0x8B, 0xF1, 0x80, 0xBE, 0x99, 0x11, 0x00, 0x00, 0x01}, (void*)&DriveHook, (void**)&g_drive},
+    {"DriveUpdate", 0x8183B0, 5, {0x80, 0x7C, 0x24, 0x04, 0x00}, (void*)&DriveUpdateHook, (void**)&g_driveUpdate},
     {"Buttons", 0x7F50E0, 5, {0x83, 0xEC, 0x34, 0x53, 0x55}, (void*)&ButtonsHook, (void**)&g_buttons},
     {"LoadMesh", 0x9E3CD0, 7, {0x83, 0xEC, 0x0C, 0x8B, 0x4C, 0x24, 0x10}, (void*)&LoadMeshHook, (void**)&g_loadMesh},
     {"FreeMesh", 0x9E3DB0, 5, {0x53, 0x8B, 0x5C, 0x24, 0x08}, (void*)&FreeMeshHook, (void**)&g_freeMesh},

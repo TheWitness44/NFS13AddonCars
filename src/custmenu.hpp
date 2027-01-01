@@ -60,6 +60,8 @@ constexpr u32 kModClassState = 0x19551F;
 #define NOTE_DATA_PROPERTY "AvailableVoiceData"
 #define NOTE_SHARES_PROPERTY "VoiceShares"
 #define ADDON_PROPERTY "InAddonCar"                  // locks public matches
+#define PICTURE_COUNT_PROPERTY "NumListPictures"     // the pictures free roam loads for the open list
+#define PICTURES_PROPERTY "ListPictures"
 
 // the item types on the slider pages: Autosculpt, STANCE and EXHAUST NOTE
 enum SliderPage : u32 { kZoneSliders, kStanceSliders, kNoteSliders, kSliderPages };

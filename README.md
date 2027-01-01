@@ -10,6 +10,7 @@ No more car replacements! This plugin turns them into individual cars without re
 - Adds the ability to swap the rims and engine sounds, and to cosmetically tune both addon and vanilla cars.
 - Car makers can add bodykits, spoilers, hoods, eight more kinds of parts, Autosculpt zones, engine sounds, paint names and a custom manufacturer (though the intro has to be one that's already in the game.)
 - Park an addon car anywhere and press F11 to make a jack spot there.
+- Raises the game's memory limits for cars, menus, text and engine sounds, so there's room for up to 186 addon cars and bigger textures.
 
 ## Install
 

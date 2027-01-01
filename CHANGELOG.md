@@ -2,6 +2,9 @@
 
 Everything before 2.0.0 is a test build. 2.0.0 will be the first public release.
 
+## 1.26.1 (2027-01-01)
+- Fixed: most of the logos and pictures in Customize Car's lists were just white boxes.
+
 ## 1.26.0 (2027-01-01)
 - You can pick which vanilla car's races an addon car gets, with `Races = <car number>` in its addon.ini.
 

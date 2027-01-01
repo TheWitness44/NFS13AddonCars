@@ -37,6 +37,9 @@ constexpr u32 kCallbackSize = 0x2C, kCallbackStrings[] = {0x0C, 0x14, 0x1C}, kCa
 constexpr u32 kLinksSize = 0x4C, kLinks[] = {0x24, 0x44}, kLinkCount = 0x48;
 constexpr u32 kLinkSize = 0x20, kLinkToken = 0x0C, kLinkText = 0x14, kLinkName = 0x18;
 
+// the widget that loads the paints' pictures
+constexpr u32 kPaintImages = 1679550, kImageSources = 0x4C, kImageSourceCount = 0x50, kImageIds = 0x0C, kImageLength = 0x14;
+
 constexpr u32 kModsGroup = 995968, kPaintGroup = 2210908;                  // the game's mod class and paint pages
 constexpr u32 kPaintTier = 1679560, kPaintItem = 2210909, kModsLinks = 2210910;
 constexpr u32 kFirstGroup = 9100001, kFirstTier = 9100002, kFirstLinks = 9100003;
@@ -590,6 +593,25 @@ u64 PackName(const std::string& s)
     return v;
 }
 
+// The menu only shows pictures that are loaded, and the game only loads the ones for the car's paints. This makes it
+// ask the plugin instead.
+bool LoadListPictures(ScreenData& d, Bundle& screen)
+{
+    const std::string ids = "Rollouts.AvailablePaints", length = "Rollouts.NumAvailablePaints";
+    const u32 widget = d.Widget(0, kPaintImages), source = widget ? d.U32(widget + kImageSources) : 0;
+    Resource* json = screen.Find(JsonId("AvailablePaints", kPaintImages));
+    std::string text;
+    if (!source || d.U32(widget + kImageSourceCount) != 1 || d.Str(source + kImageIds) != ids || d.Str(source + kImageLength) != length ||
+        !json || !JsonText(*json, text) || text.find(ids) == std::string::npos || text.find(length) == std::string::npos)
+        return false;
+    d.SetStr(source + kImageIds, "Rollouts." PICTURES_PROPERTY);
+    d.SetStr(source + kImageLength, "Rollouts." PICTURE_COUNT_PROPERTY);
+    Replace(text, ids, "Rollouts." PICTURES_PROPERTY);
+    Replace(text, length, "Rollouts." PICTURE_COUNT_PROPERTY);
+    SetJsonText(*json, text);
+    return true;
+}
+
 bool AddCustomizePages(Bundle& screen, const CustomizeTexts& texts, std::string* why)
 {
     auto fail = [&](const char* what) {
@@ -671,6 +693,8 @@ bool AddCustomizePages(Bundle& screen, const CustomizeTexts& texts, std::string*
     d.SetGroups(groups);
     if (!LockPublicLink(d, screen, texts.noPublic))
         Log("  public matches don't get locked in an addon car, because this menu isn't laid out like the game's");
+    if (!LoadListPictures(d, screen))
+        Log("  the lists in Customize Car won't have pictures, because this menu isn't laid out like the game's");
 
     const Resource like = *tierJson;
     auto json = [&](const char* widget, u32 id, const std::string& text) {

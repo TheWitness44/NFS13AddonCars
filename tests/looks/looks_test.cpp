@@ -1,5 +1,5 @@
 // Tests what cars look like every way they can get into the world and after a pursuit, duplicates at jack
-// spots, and the online rules, all on made-up game data. Build it with the plugin's sources except dllmain.cpp and
+// spots, the online rules, and which menu pictures get loaded, all on made-up game data. Build it with the plugin's sources except dllmain.cpp and
 // customize.cpp, at a fixed base away from 0x400000.
 // usage: looks_test.exe <memory image of the game>
 #include "../../src/customize.cpp"
@@ -286,6 +286,92 @@ void Duplicates()
     g_cfg.hideDuplicates = true;
 }
 
+std::vector<u32> Pictures()
+{
+    int count = 0;
+    PictureCount(g_rollouts.data(), &count, 0);
+    std::vector<u32> out(count);
+    for (int k = 0; k < count; ++k)
+        PictureAt(g_rollouts.data(), &out[k], k);
+    return out;
+}
+
+void __fastcall NoUpdate(u8*, void*, int, float, int) {}
+int __fastcall Registered(void*, void*, u8* registry)
+{
+    Field<void*>(registry, kGetters + 4 * 5) = At(kPaintPictureAt);
+    Field<u32>(registry, kGetterCount) = 9;
+    return 1;
+}
+std::set<std::string> g_added;
+int __fastcall Added(void*, void*, const char*, const char* name, const char*, void*, int, int, int, const char*) { return g_added.insert(name).second; }
+
+void ListPictures()
+{
+    std::vector<Pack> sounds, paints;
+    for (u32 k = 0; k < 52; ++k)
+        sounds.push_back({{}, 0, 0, 3000 + k, 7000 + k, 0, 0});
+    for (u32 k = 0; k < 30; ++k)
+        paints.push_back({{}, 0, 1, 4000 + k, k == 3 ? 8002 : 8000 + k, 0, 0});
+    Packs soundMenu(kSoundMenu, sounds), manyPaints(902, paints);
+    Group* groups[] = {&g_spoilers.group, &soundMenu.group, &manyPaints.group};
+    Field<Group**>(g_packList, 16) = groups;
+    Field<u16>(g_packList, 20) = static_cast<u16>(std::size(groups));
+    PacksThere(true);
+    Car() = kPaintCar;
+    g_driveUpdate = NoUpdate;
+    Hash = reinterpret_cast<HashFn>(At(0x9ED180));
+    static u8 drive[0x1200];
+    const auto open = [&](const char* list, int row) {
+        Field<u32>(drive, kDriveSources) = 1;
+        Field<u32>(drive, kDriveLength) = Hash(list ? "Rollouts" : "Widget");
+        Field<u32>(drive, kDriveLength + 4) = Hash(list ? list : "EZTier");
+        Field<int>(drive, kDriveItem) = row;
+        DriveUpdateHook(drive, nullptr, 1, 0, 0);
+    };
+    const auto has = [](const std::vector<u32>& all, u32 first, u32 last) {
+        for (u32 k = first; k <= last; ++k)
+            if (std::find(all.begin(), all.end(), k) == all.end())
+                return false;
+        return true;
+    };
+    open(nullptr, 4);
+    auto got = Pictures();
+    Check(got.size() == kMaxPictures && has(got, 8000, 8002) && !has(got, 8003, 8003), "a car with 30 paints gets 18 pictures, each one once");
+    open(SOUND_COUNT_PROPERTY, -1);
+    got = Pictures();
+    Check(got.size() == kMaxPictures && has(got, 7000, 7017), "ENGINE SOUND starts with the top rows");
+    for (int row = 0; row < 52; ++row) {
+        open(SOUND_COUNT_PROPERTY, -1);
+        open(SOUND_COUNT_PROPERTY, row);
+        got = Pictures();
+        // 10 rows are on screen, with the cursor one row from the edge until the list ends
+        const u32 top = std::min(std::max(row - 8, 0), 42), bottom = std::min(std::max(row - 1, 0), 42);
+        if (got.size() != kMaxPictures || !has(got, 7000 + top, 7009 + top) || !has(got, 7000 + bottom, 7009 + bottom))
+            Check(false, "every row on screen has its picture");
+    }
+    Car() = kKitCar;
+    open(kPartKinds[0].count, 1);
+    Check(Pictures().empty(), "parts without pictures");
+    g_spoilers.packs[1].image = 9001;
+    Check(Pictures() == std::vector<u32>{9001}, "a part's picture");
+    Car() = kPaintCar;
+    drive[kDriveClosing] = 1;
+    open(SOUND_COUNT_PROPERTY, 5);
+    Check(has(Pictures(), 8000, 8002), "the paints' pictures come back when the menu closes");
+
+    static u8 registry[kGetterCount + 64];
+    g_register = Registered;
+    AddProperty = Added;
+    RegisterHook(nullptr, nullptr, registry);
+    Check(g_added.count(PICTURES_PROPERTY) && g_added.count(PICTURE_COUNT_PROPERTY) && Field<u32>(registry, kGetterCount) == 9, "the properties");
+    const auto paint = reinterpret_cast<PictureFn>(Field<void*>(registry, kGetters + 4 * 5));
+    u32 image = 1;
+    Check(paint == &PaintPictureAt && paint(nullptr, &image, kMaxPictures) && image == 0, "other screens stop at 18 paints too");
+    Field<Group**>(g_packList, 16) = g_groups;
+    Field<u16>(g_packList, 20) = static_cast<u16>(std::size(g_groups));
+}
+
 void OnlineRules()
 {
     using C = std::vector<Call>;
@@ -388,6 +474,7 @@ int main(int argc, char** argv)
     Entering();
     AfterPursuit();
     Duplicates();
+    ListPictures();
     OnlineRules();
     std::printf(g_failed ? "%d FAILED\n" : "all ok\n", g_failed);
     std::fflush(stdout);

@@ -88,6 +88,14 @@ def pages(out):
     return found
 
 
+def check_pictures(out):
+    """the widget that loads the lists' pictures asks the plugin for them, in both of its forms"""
+    f = load(out + r"\UI\SCREENS2\371621.BNDL")
+    data, text = f[0x010000000005ABA5][1], f[zlib.crc32(b"availablepaints_1679550.json")][1]
+    for name in (b"Rollouts.ListPictures", b"Rollouts.NumListPictures"):
+        assert name + b"\0" in data and b'"%s"' % name in text, "the lists won't have pictures"
+
+
 def links(out):
     """the names each page of links asks for"""
     f = load(out + r"\UI\SCREENS2\371621.BNDL")
@@ -159,6 +167,7 @@ def case(name, parts, *flags):
                 bad.append("%s %s marked %d, not %d" % (kind, hexed(m), marks[m], want.get(m, 0)))
     # every link has to lead to a page, every page back to where you opened it, and Autosculpt back to all of them
     ways, asked = pages(out), links(out)
+    check_pictures(out)
     first, body, tuning = asked[9100001], asked[9100121], asked[9100131]
     if len(body) != len(BODY):
         bad.append("the BODY PARTS page has %d links" % len(body))
