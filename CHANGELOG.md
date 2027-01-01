@@ -2,6 +2,9 @@
 
 Everything before 2.0.0 is a test build. 2.0.0 will be the first public release.
 
+## 1.26.0 (2027-01-01)
+- You can pick which vanilla car's races an addon car gets, with `Races = <car number>` in its addon.ini.
+
 ## 1.25.0 (2026-12-31)
 - If a repair shop repaints your car during a pursuit, it goes back to the paint you picked once the cops are gone. Set `RestorePaint = 0` if you don't want that.
 

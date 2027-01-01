@@ -16,7 +16,7 @@
 
 constexpr u32 kSoundDonor = 122773;   // the SLS AMG, which we use for everything else in a sound folder's car
 
-const char* kAddonCarsVersion = "1.25.0";
+const char* kAddonCarsVersion = "1.26.0";
 // The last version that changed what's in a converted car. Updates keep any car converted since then. tests\format
 // fails when this has to go up.
 constexpr const char* kCarsSince = "1.22.1";
@@ -878,6 +878,9 @@ LoaderResult RunAddons(const LoaderOptions& opt)
             spec.makerCallouts = Lower(ini.Get("Addon", "Callouts", "maker")) != "original";
             const std::string races = Lower(ini.Get("Addon", "Races", "yes"));
             spec.races = !(races == "no" || races == "none" || races == "0" || races == "false" || races == "off");
+            spec.racesOf = spec.races ? ParseNum(races) : 0;
+            if (spec.races && !spec.racesOf && races != "yes" && races != "true" && races != "on")
+                Log("  %s: Races = %s isn't yes, no or a car's number, so it gets the original car's", c.folder.c_str(), races.c_str());
             ReadSoundKeys(ini, spec);
             for (const auto& [sec, kvs] : ini.ordered)
                 for (const auto& [k, v] : kvs)
@@ -932,7 +935,7 @@ LoaderResult RunAddons(const LoaderOptions& opt)
             if (r.parts[kind])
                 parts += Fmt(", %d %s", r.parts[kind], kPartKinds[kind].section);
         Log("       Customize Car: %d paint(s), %d bodykit(s)%s, %d Autosculpt zone(s)", r.paints, r.kits, parts.c_str(), r.zones);
-        Log("       races: %d of car %u's%s", r.races, c.donor, spec.races ? "" : " (Races = no)");
+        Log("       races: %d of car %u's%s", r.races, r.racesOf, spec.races ? "" : " (Races = no)");
         if (r.ownSound)
             sounds.push_back({spec.name, r.vehicleId});
         induction[r.vehicleId] = carInduction;

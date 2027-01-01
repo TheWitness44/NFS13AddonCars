@@ -66,7 +66,8 @@ struct AddonSpec {
     bool blown = false;        // it's supposed to have a turbo or a supercharger
     fs::path stats;            // optional stats.ini in car_stats.py format
     fs::path dir;              // the car's folder. If there's no stats.ini, one gets made here
-    bool races = true;         // join every race (single player event) the donor is in
+    bool races = true;         // join every race (single player event) racesOf is in
+    u32 racesOf = 0;           // a vanilla car. 0: the donor
     std::string manufacturer;  // a manufacturer the game has, or a new one. Empty keeps the donor's
     std::string country;       // a new manufacturer's country (France, Germany, Italy, Japan, Sweden, UK, USA, Russia).
                                // Empty uses the donor's
@@ -114,7 +115,8 @@ struct AddonResult {
     int paints = 0;                    // paints the menu shows
     std::array<int, kPartKindCount> parts = {};   // and parts, by kind
     int zones = 0;                     // and Autosculpt zones
-    int races = 0;                     // how many of the donor's races it's in
+    int races = 0;                     // how many races it's in
+    u32 racesOf = 0;                   // and whose they are
     std::vector<std::string> files;    // written, relative to the output root
 };
 

@@ -120,7 +120,7 @@ ForcedInduction = turbo
 | `Manufacturer` | One that's already in the game, like Lexus, or a new one. Cars with the same name here share it. | the original car's |
 | `ManufacturerCountry` | The country for a new manufacturer: France, Germany, Italy, Japan, Sweden, UK, USA or Russia. | the original manufacturer's |
 | `ManufacturerMovie` | Which intro plays for a new manufacturer. It has to be one from the game, since we can't add new ones. | the original manufacturer's |
-| `Races` | `no` means the car doesn't get any races. | it gets the original car's races (the original keeps them too) |
+| `Races` | Which vanilla car's races it gets. Put in that car's number (`--list-cars` shows them), or `no` if you don't want any. Both cars get to do them, so you're not taking them away. | the original car's |
 | `Callouts` | What the cops call it. `maker` only uses the manufacturer. `original` uses the original car's lines, which usually say the model. | `maker` |
 | `ForcedInduction` | Only for NFS13 Car Performance Mods: `natural`, `turbo`, `supercharger`, or `none` if nothing should fit it (like an electric car). | the original car's |
 
@@ -147,7 +147,7 @@ MassKg = 1480
 
 ## 5. Jack spots
 
-By default your car takes one of the original car's three jack spots, so you can have up to three addon cars made from the same car. If you give it a custom one, it doesn't take any. If you made yours from a car without jack spots (the police cars and the Most Wanted list cars), you have to give it one or nobody can find it.
+By default your car takes one of the original car's three jack spots, so you can have up to three addon cars made from the same car. If you give it a custom one, it doesn't take any. If you made yours from a car without jack spots (the police cars and the Most Wanted list cars), you have to give it one or nobody can find it. If that car doesn't have races either, `Races` in [chapter 3](#3-addonini) fixes that.
 
 All you have to do is park it in the game and press F11. Two rising notes means it saved. One long low note means it didn't, and `addons\NFS13AddonCars.log` says why. Every time you press it, it adds a section like this to `addon.ini`. You can write them by hand too:
 

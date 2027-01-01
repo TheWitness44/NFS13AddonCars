@@ -29,6 +29,8 @@ CHANGE OR REMOVE A CAR
   car, unless addon.ini has a VehicleId.
 - How it drives: after the first launch there's a stats.ini in the car's folder. Change the numbers, save, and launch the
   game again. If you mess it up, delete the file and you'll get a fresh one.
+- Races: it gets the ones from the car it was made to replace. For a different car's, set Races in its addon.ini to that
+  car's number. Open a command window in the game's folder and type NFS13AddonCars.exe --list-cars to see them.
 - Where it's parked: drive it there, park it how you want it and press F11. Two rising notes means it saved. One long low
   note means it didn't, and addons\NFS13AddonCars.log says why. The car is there the next time you launch the game, and
   the original car gets its jack spot back. To undo it, delete the [Spot...] lines in the car's addon.ini.

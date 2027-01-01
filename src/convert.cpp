@@ -1279,9 +1279,9 @@ AddonResult AddonBuild::Add(const AddonSpec& spec, const fs::path& outRoot, Conv
         }
     }
 
-    // copy the donor's entry in every race list it's in. These get written with the gameplay file
+    // copy the entry of the car whose races it gets, in every list that one's in. These get written with the gameplay file
     std::map<u32, std::vector<Bytes>> raceAdds;
-    if (spec.races)
+    const auto copyRaces = [&](u32 from) {
         if (const Resource* lists = gameplay_.Find(kRaceListsRes)) {
             const Bytes& lb = lists->Block(0);
             for (u32 at : RaceListOffsets(lb)) {
@@ -1292,12 +1292,20 @@ AddonResult AddonBuild::Add(const AddonSpec& spec, const fs::path& outRoot, Conv
                 if (listed)
                     continue;
                 for (auto e : es)
-                    if (RdU32(e, 0x0C) == donor) {
+                    if (RdU32(e, 0x0C) == from) {
                         WrU32(e, 0x0C, vid);
                         raceAdds[at].push_back(std::move(e));
                     }
             }
         }
+    };
+    res.racesOf = spec.racesOf ? spec.racesOf : donor;
+    if (spec.races)
+        copyRaces(res.racesOf);
+    if (raceAdds.empty() && spec.races && res.racesOf != donor) {
+        Log("    Races = %u: there's no vanilla car with that number that has races, so it gets the original car's", res.racesOf);
+        copyRaces(res.racesOf = donor);
+    }
     res.races = static_cast<int>(raceAdds.size());
 
     pending_.push_back(entry);
