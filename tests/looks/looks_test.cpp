@@ -1,0 +1,351 @@
+// Tests what cars look like every way they can get into the world, duplicates at jack spots, and the online rules,
+// all on made-up game data. Build it with the plugin's sources except dllmain.cpp and customize.cpp, at a fixed base
+// away from 0x400000.
+// usage: looks_test.exe <memory image of the game>
+#include "../../src/customize.cpp"
+
+#include <cstdio>
+#include <vector>
+
+namespace {
+
+int g_failed = 0;
+void Check(bool ok, const char* what)
+{
+    std::printf("%s %s\n", ok ? "ok  " : "FAIL", what);
+    g_failed += !ok;
+}
+
+struct Call {
+    std::string what;
+    std::vector<u32> values;
+    bool operator==(const Call& o) const { return what == o.what && values == o.values; }
+};
+std::vector<Call> g_calls;
+std::vector<Call> Calls() { return std::exchange(g_calls, {}); }
+
+constexpr u32 kStockCar = 100, kKitCar = 200, kPaintCar = 300, kPlainCar = 400;   // the last three are add-on cars
+constexpr u32 kKit = 1, kKitFile = 2001, kKitPaint = 11, kKitPaintLook = 5011, kPaint = 12, kPaintLook = 5012, kDefaultRollout = 77;
+constexpr int kOwnVehicle = 3;
+
+std::vector<u8> g_game(200000), g_profiles(60000), g_rollouts(60000), g_spotData(60000), g_session(60000), g_progress(16);
+u8 *g_context[4], *g_manager[4], *g_options[4], g_optionsRes[64], g_optionsData[256];
+u32 g_carEntry[3][16];
+std::set<u32> g_unfound;
+
+struct Packs {
+    std::vector<Pack> packs;
+    std::vector<Pack*> list;
+    Group group = {};
+    Packs(u32 id, std::vector<Pack> p) : packs(std::move(p))
+    {
+        for (Pack& q : packs)
+            list.push_back(&q);
+        group.id = id;
+        group.packs = list.data();
+        group.count = static_cast<u8>(list.size());
+    }
+};
+Packs g_kits(kKitCar, {{{}, 0, 0, kKit, 0, kKitFile, 0}}), g_kitPaints(901, {{{}, 0, kKitPaintLook, kKitPaint, 0, 0, 0}}),
+    g_paints(902, {{{}, 0, kPaintLook, kPaint, 0, 0, 0}});
+Packs g_spoilers(PartGroupId(kKitCar, 0), {{{}, 0, 0, 21, 0, 0, 0}, {{}, 0, 0, 22, 0, 0, 0}});
+Group* g_groups[] = {&g_kits.group, &g_kitPaints.group, &g_paints.group, &g_spoilers.group};
+u8 g_packList[32], g_packRes[64];
+
+u32* __fastcall EntryOf(void*, void*, u32 car)
+{
+    return car == kKitCar ? g_carEntry[0] : car == kPaintCar ? g_carEntry[1] : nullptr;
+}
+int __stdcall Paint(int v, u32 paint) { g_calls.push_back({"paint", {u32(v), paint}}); return 1; }
+int __stdcall Swap(int v, u32 car, u32) { g_calls.push_back({"swap", {u32(v), car}}); return 1; }
+int __stdcall SwapLivery(int v, u32 car, u32 livery, u32) { g_calls.push_back({"swap", {u32(v), car, livery}}); return 1; }
+char __fastcall First(u8*, void*, u32 car, u32 livery, const void*, const void*) { g_calls.push_back({"first", {car, livery}}); return 1; }
+u32* __fastcall Taken(void*, void*, u32* out) { *out = 999; return out; }
+char __fastcall Allowed(u8* spot, void*, u8*) { return spot[kSpotAllowed] = 1; }
+void* __fastcall Find(void*, void*, u32 id) { return id ? reinterpret_cast<void*>(id) : nullptr; }
+char __fastcall Found(void*, void*, void* spot) { return !g_unfound.count(reinterpret_cast<u32>(spot)); }
+int __fastcall Search(u8*, void*) { g_calls.push_back({"search", {}}); return 0; }
+int __cdecl Party() { g_calls.push_back({"party", {}}); return 0; }
+int __fastcall OnlineCars(u8*, void*) { return 5; }
+
+u32& Car() { return Field<u32>(g_rollouts.data(), kChosenCar); }
+u32& Livery() { return Field<u32>(g_rollouts.data(), kChosenLivery); }
+u32 __fastcall Take(u8*, void*, u32 id)
+{
+    g_calls.push_back({"take", {id}});
+    Car() = kStockCar;
+    Livery() = 5;
+    return 1;
+}
+
+// a made-up lobby
+struct Attributes {
+    std::vector<std::pair<std::string, std::string>> all;
+    std::vector<std::array<u32, 6>> list;
+    u8 player[64] = {};
+    void Show()
+    {
+        list.clear();
+        for (auto& [k, v] : all)
+            list.push_back({reinterpret_cast<u32>(k.c_str()), 0, 0, reinterpret_cast<u32>(v.c_str()), 0, 0});
+        Field<void*>(player, 0x24) = Lobby.attributeTable;
+        Field<void*>(player, 0x28) = list.data();
+        Field<void*>(player, 0x2C) = list.data() + list.size();
+    }
+};
+Attributes g_me, g_other;
+int g_sent = 0;
+bool __fastcall Send(u32* request, void*, const LobbyMessage* m, u32 size, void*, void*)
+{
+    ++g_sent;
+    Check(size == 540 && m->type == 51 && m->request == request[0] && m->player == 0 && m->count <= 10, "the message to the lobby");
+    for (u32 k = 0; k < m->count; ++k)
+        g_me.all.push_back({m->attributes[k].name, m->attributes[k].value});
+    g_me.Show();
+    request[2] = 2;
+    return true;
+}
+int __fastcall Nothing(u32*, void*) { return 0; }
+
+void Seat(u32 slot, u8* player, u32 number)
+{
+    Field<u8*>(g_session.data(), 28824 + 1632 * slot) = player;
+    Field<u32>(g_session.data(), 28824 + 1632 * slot + 368) = number;
+}
+
+u8* Spot(u32 k, u32 car)
+{
+    u8* spot = g_spotData.data() + kSpots + kSpotSize * k;
+    Field<u32>(spot, kSpotId) = k + 1;
+    Field<u32>(spot, kSpotCar) = car;
+    Field<u32>(spot, kSpotState) = 2;
+    return spot;
+}
+bool Shown(u32 k) { return g_spotData[kSpots + kSpotSize * k + kSpotAllowed] != 0; }
+u32& Tail(u32 off) { return Field<u32>(g_spotData.data() + SpotCountOffset(), off); }
+
+void Lay()
+{
+    Field<u8*>(At(kGameplayContext), 0) = reinterpret_cast<u8*>(g_context);
+    g_context[2] = g_game.data();
+    Field<u8*>(At(kOnlineManager), 0) = reinterpret_cast<u8*>(g_manager);
+    g_manager[1] = g_session.data();
+    Field<u8*>(g_game.data(), kGameProfiles) = g_profiles.data();
+    Field<u8*>(g_game.data(), kGameRollouts) = g_rollouts.data();
+    Field<u8*>(g_game.data(), kGameProgress) = g_progress.data();
+    Field<u32>(g_profiles.data(), kProfileInUse) = 1;
+    Field<int>(g_profiles.data() + kProfileBase, kProfileVehicle) = kOwnVehicle;
+    Field<void*>(g_rollouts.data(), kCarList) = g_carEntry;
+    g_carEntry[0][13] = 901;
+    g_carEntry[1][13] = 902;
+    Field<Group**>(g_packList, 16) = g_groups;
+    Field<u16>(g_packList, 20) = static_cast<u16>(std::size(g_groups));
+    Field<u8*>(g_packRes, 40) = g_packList;
+    static u8 res[64], cars[kVehicleBase + 4 * kVehicleSize], *manager[2] = {nullptr, cars};
+    Field<void*>(At(kCarManager), 0) = manager;
+    cars[kVehicleBase + kVehicleSize * kOwnVehicle + kVehicleLoaded] = 1;
+    Field<u8*>(At(kGameOptions), 0) = res;
+    Field<u32>(At(kGameOptions), 4) = 0;
+    Field<u8*>(res, 40) = g_optionsData;
+    Field<void*>(g_optionsData, 52) = g_optionsRes;
+    Field<u8*>(g_optionsRes, 40) = g_optionsData;
+    Field<u32>(g_optionsData, 56) = 16;
+    Field<u32>(g_optionsData, 16 + 192) = kDefaultRollout;
+    CarEntry = EntryOf, SetPaint = Paint, g_swapCar = Swap, g_swapLivery = SwapLivery, g_firstCar = First, g_takenPaint = Taken;
+    g_spotAllowed = Allowed, FindSpot = Find, SpotFound = Found, g_startSearch = g_search = Search, g_partySearch = Party;
+    g_onlineCars = OnlineCars, TakeCar = Take;
+    static u32 next = 1;
+    Lobby = {Send, Nothing, Nothing, &next, At(0xFA7518)};
+    g_cfg.cars = {kStockCar, kKitCar, kPaintCar, kPlainCar};
+    g_cfg.stock = {kStockCar};
+    g_looks[kKitCar].kit = kKit;
+    g_looks[kKitCar].paint = kKitPaint;
+    g_looks[kPaintCar].paint = kPaint;
+    g_looks[kKitCar].parts[0] = 22;
+    g_cfg.partNumbers[PartGroupId(kKitCar, 0)] = 5;
+}
+void PacksThere(bool there) { Field<void*>(g_rollouts.data(), kPackData) = there ? g_packRes : nullptr; }
+
+void Entering()
+{
+    u8* player = g_profiles.data() + kProfileBase;
+    const auto enter = [&](u32 car) {
+        Car() = car;
+        FirstCarHook(player, nullptr, car, 7, nullptr, nullptr);
+        const auto first = Calls();
+        FinishFirstCar();
+        FinishFirstCar();
+        return std::make_pair(first, Calls());
+    };
+    using C = std::vector<Call>;
+    PacksThere(true);
+    Check(enter(kKitCar) == std::make_pair(C{{"first", {kKitCar, kKitFile}}}, C{{"paint", {3, kKitPaintLook}}}), "entering the world with a kit and a paint");
+    Check(g_shownOption[5] == 1, "and with the spoiler chosen, before the jack spots are looked at");
+    Check(enter(kPaintCar) == std::make_pair(C{{"first", {kPaintCar, kPaintLook}}}, C{}), "with a paint alone");
+    Check(enter(kPlainCar) == std::make_pair(C{{"first", {kPlainCar, 7}}}, C{}), "with nothing chosen");
+    PacksThere(false);
+    Car() = kKitCar;
+    FirstCarHook(player, nullptr, kKitCar, 7, nullptr, nullptr);
+    FinishFirstCar();
+    PacksThere(true);
+    Calls();
+    FinishFirstCar();
+    FinishFirstCar();
+    const auto late = Calls();
+    Check(late == C{{"swap", {3, kKitCar, kKitFile}}, {"paint", {3, kKitPaintLook}}}, "a kit that isn't known yet comes later, once");
+    FirstCarHook(player + kProfileSize, nullptr, kKitCar, 7, nullptr, nullptr);
+    Check(Calls() == C{{"first", {kKitCar, 7}}}, "another player's car stays");
+
+    u32 paint = 0;
+    Car() = kPaintCar;
+    TakenPaintHook(nullptr, nullptr, &paint);
+    Check(paint == kPaintLook, "a car from a jack spot keeps the paint chosen for it");
+    Car() = kPlainCar;
+    TakenPaintHook(nullptr, nullptr, &paint);
+    Check(paint == 999, "and the spot's own without one");
+}
+
+void Duplicates()
+{
+    Tail(0) = 5;
+    Tail(kSpotLeft) = 0xFFFFFFFF;
+    Tail(kSpotTaken) = 0xFFFFFFFF;
+    Spot(0, kKitCar), Spot(1, kPaintCar), Spot(2, kKitCar), Spot(3, kStockCar), Spot(4, kPaintCar);
+    const auto shown = [] {
+        std::string s;
+        for (u32 k = 0; k < 5; ++k)
+            s += Shown(k) ? '1' : '0';
+        return s;
+    };
+    Car() = kKitCar;
+    SweepSpots(g_spotData.data());
+    Check(shown() == "01011", "the car the player drives isn't parked anywhere");
+    Car() = kStockCar;
+    Tail(kSpotLeft) = 1;
+    SweepSpots(g_spotData.data());
+    Check(shown() == "11100", "nor another of the one left behind, which stays");
+    Tail(kSpotLeft) = 0xFFFFFFFF;
+    g_unfound = {4};
+    Car() = kPlainCar;
+    SweepSpots(g_spotData.data());
+    Car() = kStockCar;
+    SweepSpots(g_spotData.data());
+    Check(shown() == "11111", "a spot that isn't found yet stays");
+    g_unfound.clear();
+    Tail(kSwapStep) = 3;
+    Tail(kSpotTaken) = 2;
+    Car() = kKitCar;
+    SweepSpots(g_spotData.data());
+    Check(shown() == "01111", "the car being taken stays until the swap is done");
+    Tail(kSwapStep) = 0;
+    g_cfg.hideDuplicates = false;
+    Check(SpotAllowedHook(Spot(0, kKitCar), nullptr, g_game.data()) == 1, "the setting turns it off");
+    g_cfg.hideDuplicates = true;
+}
+
+void OnlineRules()
+{
+    using C = std::vector<Call>;
+    StartLobby({kKitCar, kPaintCar, kPlainCar});
+    u8 locked = 0, search[256] = {};
+    Car() = kKitCar;
+    InAddonCar(g_rollouts.data(), &locked, 0);
+    Field<u64>(At(kFailed), 0) = 0x1122334455667788ull;
+    StartSearchHook(search, nullptr);
+    PartySearchHook();
+    Check(locked == 1 && SearchHook(search, nullptr) == 1 && Field<u64>(search, 16) == 0x1122334455667788ull && Calls().empty(),
+          "no search for a public match in an add-on car");
+    Car() = kStockCar;
+    InAddonCar(g_rollouts.data(), &locked, 0);
+    StartSearchHook(search, nullptr);
+    SearchHook(search, nullptr);
+    PartySearchHook();
+    Check(locked == 0 && Calls() == C{{"search", {}}, {"search", {}}, {"party", {}}}, "but in the game's own");
+
+    Field<u32>(g_session.data(), 27168) = 1;
+    g_me.Show(), g_other.Show();
+    Seat(0, g_me.player, 0);
+    UpdateLobby(g_session.data(), 0);
+    UpdateLobby(g_session.data(), 0);
+    Check(g_sent == 1 && g_me.all.size() == 2 && g_me.all[0].second == Fmt("%08X%08X", kKitCar, kPaintCar), "the lobby is told once");
+    Check(MayDrive(kKitCar), "alone in a lobby: any car");
+    Seat(4, g_other.player, 1);
+    Check(!MayDrive(kKitCar) && MayDrive(kStockCar), "with somebody without the plugin: the game's cars");
+    g_other.all = {{"ADDONCARS00", Fmt("%08X", kKitCar)}};
+    g_other.Show();
+    Check(MayDrive(kKitCar) && !MayDrive(kPaintCar), "with somebody who has one car: that one");
+    Field<u32>(g_game.data(), kGameVisibility) = kPublic;
+    Check(!MayDrive(kKitCar), "in a public match: none");
+    Field<u32>(g_game.data(), kGameVisibility) = 3;
+
+    u8 cars[2][3 * 56] = {}, makers[2 * 24] = {}, menu[256] = {};
+    const u32 ids[2][3] = {{kPaintCar, kStockCar, kKitCar}, {kPlainCar, kPaintCar, kPaintCar}};
+    for (u32 m = 0; m < 2; ++m) {
+        Field<u16>(makers, 24 * m) = 3;
+        Field<u8*>(makers, 24 * m + 8) = cars[m];
+        Field<u32>(makers, 24 * m + 16) = m;
+        for (u32 k = 0; k < 3; ++k)
+            Field<u32>(cars[m], 56 * k + 40) = ids[m][k];
+    }
+    Field<u16>(menu, 192) = 2;
+    Field<u8*>(menu, 200) = makers;
+    Check(OnlineCarsHook(menu, nullptr) == 5 && Field<u16>(menu, 192) == 1 && Field<u16>(makers, 0) == 2 &&
+              Field<u32>(cars[0], 40) == kStockCar && Field<u32>(cars[0], 96) == kKitCar, "the online list has the cars everybody has");
+
+    Calls();
+    Car() = kPaintCar;
+    WatchLobby();
+    Check(Calls().empty(), "somebody new gets time to say what they have");
+    Sleep(8100);
+    WatchLobby();
+    WatchLobby();
+    Check(Calls() == C{{"take", {kDefaultRollout}}, {"swap", {3, kStockCar, 5}}}, "then the player gets a car that everybody has");
+    Car() = kPaintCar;
+    FirstCarHook(g_profiles.data() + kProfileBase, nullptr, kPaintCar, 7, nullptr, nullptr);
+    Check(Calls() == C{{"take", {kDefaultRollout}}, {"first", {kStockCar, 5}}}, "and enters a lobby with one");
+}
+
+}  // namespace
+
+// The game's image needs an address that this program might already be using, so start a second process that has it
+// free from the beginning.
+int main(int argc, char** argv)
+{
+    constexpr u32 kImageSize = 0xDE0000;
+    void* const image = reinterpret_cast<void*>(kImageBase);
+    if (argc < 2)
+        return std::puts("which image?"), 2;
+    if (!GetEnvironmentVariableA("LOOKS_TEST", nullptr, 0)) {
+        SetEnvironmentVariableA("LOOKS_TEST", "1");
+        STARTUPINFOA si = {sizeof(si)};
+        PROCESS_INFORMATION pi;
+        DWORD code = 2;
+        if (!CreateProcessA(nullptr, GetCommandLineA(), nullptr, nullptr, TRUE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi))
+            return 2;
+        if (VirtualAllocEx(pi.hProcess, image, kImageSize, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE) == image)
+            ResumeThread(pi.hThread);
+        else
+            std::puts("no room for the image"), TerminateProcess(pi.hProcess, 2);
+        if (WaitForSingleObject(pi.hProcess, 60000) == WAIT_TIMEOUT)
+            TerminateProcess(pi.hProcess, 2);
+        GetExitCodeProcess(pi.hProcess, &code);
+        return code;
+    }
+    FILE* f = std::fopen(argv[1], "rb");
+    if (!f || std::fread(image, 1, kImageSize, f) < 0xD00000)
+        return std::puts("cannot read the image"), 2;
+    std::fclose(f);
+    void** peb;
+    __asm {
+        mov eax, fs:[30h]
+        mov peb, eax
+    }
+    peb[2] = image;   // what GetModuleHandleW(nullptr) returns
+    Lay();
+    Entering();
+    Duplicates();
+    OnlineRules();
+    std::printf(g_failed ? "%d FAILED\n" : "all ok\n", g_failed);
+    std::fflush(stdout);
+    TerminateProcess(GetCurrentProcess(), g_failed != 0);
+}

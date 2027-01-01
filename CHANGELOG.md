@@ -1,0 +1,26 @@
+# Changelog
+
+Everything before 2.0.0 is a test build. 2.0.0 will be the first public release.
+
+## 1.24.0 (2026-12-31)
+- It's one download now. Drag it into the game's folder and you're done, the ASI loader is included.
+- Updating doesn't reset your settings anymore.
+- New readme, and a guide for making cars.
+
+## 1.23.0 to 1.23.2 (2026-12-31)
+- Your car has its bodykit, parts and paint as soon as you load in, and parked cars keep theirs too.
+- No more duplicates of the car you're driving or just got out of.
+- Public matches are locked while you're in an addon car, and in a lobby you can only pick the ones everybody has.
+- Updating the mod doesn't make you set up every car again.
+- For car makers: `--list-cars`, `--new-car`, `--check-car`, and `Requires` in addon.ini.
+
+## Earlier
+- 1.20 to 1.22: tuning page (stance, engine sounds, exhaust note). Vanilla cars get rims, tuning and paint too.
+- 1.18 and 1.19: rims from the game's cars, custom rims, and eight more kinds of body parts.
+- 1.16 and 1.17: you can drop in zips and loose car files. Only new or changed cars get set up.
+- 1.15: cops call out an addon car by its manufacturer.
+- 1.13 and 1.14: Autosculpt.
+- 1.12: doesn't need NFS13Unlimiter anymore.
+- 1.8 to 1.11: bodykits, paint, spoilers and hoods.
+- 1.6 and 1.7: custom engine, turbo, supercharger and blow-off sounds.
+- Before that: addon cars, races, custom manufacturers with logos, and making jack spots with F11.

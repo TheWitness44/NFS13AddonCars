@@ -1,0 +1,25 @@
+name: Something doesn't work
+description: A crash, a missing car, or anything else that's broken
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: Tell us what you did and what went wrong. If it's about a car, link where you got it.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: The log
+      description: Paste or attach addons\NFS13AddonCars.log from the game's folder. Grab it right after it happens, since it gets cleared the next time you launch the game.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Where did you get the game?
+      placeholder: Steam, EA app, disc...
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Any other mods?
+      placeholder: NFS13Fix 1.0.7, NFS13Unlimiter...
