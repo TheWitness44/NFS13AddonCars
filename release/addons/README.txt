@@ -3,11 +3,11 @@ ADD A CAR
 1. Drop the car you downloaded in here. A .zip works as is. So does a folder with the car in it, or just the files,
    VEH_<number>_HI.BNDL and VEH_<number>_LO.BNDL (the number is the car it replaces). If it's a .rar or .7z, unpack it
    into a folder in here first.
-2. Launch the game. You'll see a small window while the car gets set up. After that it's parked at one of the jack spots
-   of the car it would've replaced, and that car is still in the game.
+2. Launch the game. Setting up a new car takes a few seconds, and you won't see anything until that's done. After that
+   it's parked at one of the jack spots of the car it would've replaced, and that car is still in the game.
 
-If something doesn't work, you'll get a message that says what and why. It only shows once, but you can always check
-addons\NFS13AddonCars.log.
+If something doesn't work, addons\NFS13AddonCars.log says what and why. If you have NFS13AddonCars.exe in the game's folder
+(the car maker tool, a separate download on GitHub), you also get a window that tells you.
 
 Some things to know about what you drop in:
 - A .zip gets turned into a folder with the same name. The zip itself moves to _unpacked, which you can empty whenever.
@@ -30,7 +30,8 @@ CHANGE OR REMOVE A CAR
 - How it drives: after the first launch there's a stats.ini in the car's folder. Change the numbers, save, and launch the
   game again. If you mess it up, delete the file and you'll get a fresh one.
 - Races: it gets the ones from the car it was made to replace. For a different car's, set Races in its addon.ini to that
-  car's number. Open a command window in the game's folder and type NFS13AddonCars.exe --list-cars to see them.
+  car's number. To see them all, get the car maker tool from GitHub, open a command window in the game's folder and type
+  NFS13AddonCars.exe --list-cars
 - Where it's parked: drive it there, park it how you want it and press F11. Two rising notes means it saved. One long low
   note means it didn't, and addons\NFS13AddonCars.log says why. The car is there the next time you launch the game, and
   the original car gets its jack spot back. To undo it, delete the [Spot...] lines in the car's addon.ini.
@@ -76,6 +77,8 @@ GOOD TO KNOW
   locked while you're in one, and why you can only pick addon cars in a lobby if everybody there has them with the same
   number (the VehicleId, or just the same folder name). Everybody needs an up to date version of this mod for it. If
   somebody joins without your car, you get switched to a vanilla one.
+- Online: everybody with this mod sees your build. If they don't have one of the parts, paints or engine sounds you
+  picked, they see or hear the stock one instead.
 - You can have up to 186 addon cars. If you go over that, the log says which ones got left out.
 
 

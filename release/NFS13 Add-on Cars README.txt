@@ -9,8 +9,9 @@ INSTALL
 1. Close the game and open its folder, the one with NFS13.exe in it. On Steam: right-click the game > Manage > Browse
    local files.
 2. Open this zip, select everything (Ctrl+A) and drag it into that folder. If Windows asks, replace the files.
-3. Launch the game. The first time, you'll see a small window while it sets up rims and tuning for the 63 vanilla cars.
-   That takes about a minute and 0.8 GB of space. It doesn't change any of the game's files.
+3. Launch the game. The first time, it sets up rims and tuning for the 63 vanilla cars, which takes about a minute and
+   0.8 GB of space. You won't see anything until that's done, so give it a moment. It doesn't change any of the game's
+   files.
 
 You need version 1.5 of the game, which is what Steam gives you. Everything else is in the zip. You don't need NFS13Fix
 or NFS13Unlimiter, but you can keep them if you already use them.
@@ -23,7 +24,7 @@ ADD A CAR
    only does that once per car.
 
 The car gets its name from the folder. You'll find it at one of the jack spots of the car it was made to replace, and it
-has the same races too. If something doesn't work, you'll get a message that says what and why.
+has the same races too. If something doesn't work, addons\NFS13AddonCars.log says what and why.
 
 To remove a car, just delete its folder from addons.
 
@@ -44,11 +45,20 @@ gears, brakes and more.
 
 There's more on all of this in addons\README.txt. If you want to make a car yourself, open addons\MAKING_CARS.md.
 
+There's also an optional tool for car makers, NFS13AddonCars.exe, which is a separate download on GitHub. If it's in the
+game's folder, you also get a small window while your cars are being set up, and a message if one of them didn't work.
+
 
 ONLINE
 You can't join public matches in an addon car. You can use them with friends, as long as everybody in the lobby has this
-mod and the same car with the same folder name. The rims, parts, tuning and paint you picked are off while you're
-online, for you and everybody else. They come back when you leave.
+mod and the same car with the same folder name.
+
+Everybody with this mod can see and hear each other's builds: rims, parts, bodykits, paint, tuning and engine sounds, on
+addon and vanilla cars. People without it see your car as stock. You can't change your build while you're online, except
+for the paint, so do that before you join.
+
+If two of you have the same car with the same bodykit, you'll see both with the same Autosculpt shape, which is yours if
+you're one of them.
 
 
 SETTINGS
@@ -65,7 +75,7 @@ UNINSTALL
    Documents\Criterion Games\Need For Speed(TM) Most Wanted\Save.
 2. Close the game and delete these from its folder:
      addons                (your addon cars are in here, so move them out first if you want to keep them)
-     NFS13AddonCars.asi, NFS13AddonCars.exe, NFS13AddonCars.ini
+     NFS13AddonCars.asi, NFS13AddonCars.ini, and NFS13AddonCars.exe if you have it
      NFS13 Add-on Cars README.txt
      dinput8.dll and dinput8.ini, but only if no other mod needs them (if there's another .asi file, it does)
 If you use NFS13Fix, do this before step 2: take your cars out of addons, set StockCars = 0 in NFS13AddonCars.ini and
@@ -73,7 +83,7 @@ launch the game once. That cleans out what this mod put in NFS13Fix's mods folde
 
 
 IF SOMETHING GOES WRONG
-- No window, no new cars and no NFS13AddonCars.log in the addons folder? Then the mod never started. Make sure
+- No new cars and no NFS13AddonCars.log in the addons folder? Then the mod never started. Make sure
   NFS13AddonCars.asi and dinput8.dll are right next to NFS13.exe and not in a subfolder, and that your antivirus didn't
   delete one of them.
 - Missing a car? Open addons\NFS13AddonCars.log. It lists every car and says why one got skipped.

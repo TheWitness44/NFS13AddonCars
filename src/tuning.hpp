@@ -42,32 +42,45 @@ inline const u8* SpecAt(const u8* ref)
     return data ? data + *reinterpret_cast<const u32*>(ref + 4) : nullptr;
 }
 
-// a setting for each car. The menu writes it, and the game's drawing and sound threads read it
+// The cars on the road: the game has room for 16 of them. Online, two people can drive the same car with different
+// settings, so the settings go by these instead of the car's number (KeyOf).
+constexpr u32 kMostVehicles = 16, kVehicleSize = 7232, kVehicleKeys = 0xFFFFFF00;
+inline volatile bool g_byVehicle = false;
+inline const u8* volatile g_vehicles = nullptr;   // the first one, set once a frame
+
+// what a car's settings are under. car: its number in the graphics spec, 0 for traffic
+inline u32 KeyOf(u32 car, u32 vehicle)
+{
+    return !g_byVehicle || !car ? car : vehicle < kMostVehicles ? kVehicleKeys + vehicle : 0;
+}
+inline u32 VehicleAt(const u8* vehicle) { return static_cast<u32>(vehicle - g_vehicles) / kVehicleSize; }
+
+// a setting for each key. The menu writes it, and the game's drawing and sound threads read it
 template <class T> class ByCar {
 public:
-    void Set(u32 car, const T& value)
+    void Set(u32 key, const T& value)
     {
         u32 k = 0;
-        while (k < count_ && cars_[k] != car)
+        while (k < count_ && keys_[k] != key)
             ++k;
         if (k == kMost)
             return;   // there can't be this many
         values_[k] = value;
-        cars_[k] = car;
+        keys_[k] = key;
         if (k == count_)
             count_ = k + 1;
     }
-    const T* Find(u32 car) const
+    const T* Find(u32 key) const
     {
-        for (u32 k = 0; car && k < count_; ++k)
-            if (cars_[k] == car)
+        for (u32 k = 0; key && k < count_; ++k)
+            if (keys_[k] == key)
                 return &values_[k];
         return nullptr;
     }
 
 private:
-    static constexpr u32 kMost = kPartSlots + kMostStock;
+    static constexpr u32 kMost = kPartSlots + kMostStock + kMostVehicles;
     T values_[kMost];
-    u32 cars_[kMost] = {};
+    u32 keys_[kMost] = {};
     volatile u32 count_ = 0;
 };

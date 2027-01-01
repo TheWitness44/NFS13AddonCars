@@ -327,6 +327,67 @@ void Lay()
         At<GameRef>(g_other[k].data, 16 + 88) = {g_turbos[1 + k].head, 0};
 }
 
+float g_wheelAt = 0;
+void __fastcall SeeWheel(u8*, void*, u32, float, const float* place) { g_wheelAt = place[12]; }
+
+// two cars with the same number that stand differently online
+void Stances()
+{
+    static Res spec;
+    alignas(16) static u8 draw[0x2B0];
+    At<u32>(spec.data, kSpecCar) = 1001;
+    spec.data[0x13] = 4;
+    At<GameRef>(draw, 0x260) = {spec.head, 0};
+    g_wheel = SeeWheel;
+    const auto at = [&](u32 vehicle) {
+        const float place[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0.8f, 0.3f, 1.3f, 1};
+        At<u32>(draw, 0x29C) = vehicle;
+        WheelHook(draw, nullptr, 0, 0, place);
+        return g_wheelAt;
+    };
+    const auto wide = [](u32 percent) { return StanceOf({50, 0, 0, percent, 50, 50, 50}); };
+    SetStance(1001, wide(100));
+    Check(Near(at(0), 0.88f) && Near(at(1), 0.88f) && Near(at(99), 0.88f), "offline every copy of a car has your stance");
+    SetStance(kVehicleKeys + 0, wide(100));
+    SetStance(kVehicleKeys + 1, wide(0));
+    g_byVehicle = true;
+    Check(Near(at(0), 0.88f) && Near(at(1), 0.72f) && Near(at(2), 0.8f) && Near(at(99), 0.8f), "online it goes by who's driving");
+    g_byVehicle = false;
+}
+
+// online, where two people can have the same car
+void Others()
+{
+    At<u32>(g_specs[1].data, 32 + kSpecCar) = 1001;
+    SetSound(1001, 222);
+    SetSound(kVehicleKeys + 0, 111);
+    SetSound(kVehicleKeys + 1, 333);
+    SetSound(kVehicleKeys + 2, 0);
+    g_byVehicle = true;
+    Enter(0);
+    Frames(30, 0);
+    Check(Plays(0) == 111 && Plays(1) == 333 && Plays(2) == 0, "online the same car has two different sounds");
+    Check(At<GameRef>(Vehicle(1), 0x1890) == GameRef{g_own[1].head, 0}, "and the vehicle keeps its stock one for later");
+    SetSound(kVehicleKeys + 1, 111);
+    Frames(20, 0);
+    Check(Plays(0) == 111 && Plays(1) == 111, "two cars can share one");
+    StopSound(Sound(1), nullptr, 0);   // it got too far away, then came back
+    Frames(2, 0);
+    Check(Plays(1) == 111, "a car that gets closer starts with the right one");
+    SetSound(kVehicleKeys + 1, 444);
+    Frames(40, 0);
+    Check(Plays(1) == 0, "a broken file leaves it stock");
+    SetSound(kVehicleKeys + 1, 0);
+    g_byVehicle = false;
+    Frames(40, 0);
+    Check(Plays(0) == 222 && Plays(1) == 0, "offline again");
+    SetSound(1001, 0);
+    for (int k = 0; k < 40; ++k)
+        Frames(1, 0), Sleep(60);
+    Check(Plays(0) == 0 && g_in.empty(), "and nothing stays in memory");
+    At<u32>(g_specs[1].data, 32 + kSpecCar) = 1002;
+}
+
 void Swap()
 {
     Enter(0);
@@ -598,12 +659,14 @@ int main(int argc, char** argv)
         UseGame();
     } else {
         Wheels();
+        Stances();
         Notes();
         g_carSounds = Cars;
         StartSound = Start;
         StopSound = Stop;
         Lay();
     }
+    Others();
     Swap();
     if (game)
         Check(g_supplies[0].out == 14 && g_most <= 28, "a swap gives its effects back");

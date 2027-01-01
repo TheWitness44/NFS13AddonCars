@@ -21,8 +21,8 @@ Stance StanceOf(const std::array<u32, kStanceCount>& percent);
 // ground.
 void PlaceWheel(const Stance& s, const std::array<Tyre, 2>& tyres, float* wheel);
 
-// for the running game. You can call it any time and it shows on the next frame
-void SetStance(u32 car, const Stance& s);
+// for the running game. You can call it any time and it shows on the next frame. key: KeyOf
+void SetStance(u32 key, const Stance& s);
 using WheelFn = void(__fastcall*)(u8* draw, void*, u32 wheel, float spin, const float* place);   // 0x8E14C0
 extern WheelFn g_wheel;
 void __fastcall WheelHook(u8* draw, void*, u32 wheel, float spin, const float* place);

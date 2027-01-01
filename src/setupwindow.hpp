@@ -1,6 +1,6 @@
 // The small window you see while cars get set up, which also tells you if any of them didn't work. It's
 // NFS13AddonCars.exe --window, because the plugin runs before the game has a window, and Windows won't let it open
-// one at that point.
+// one at that point. It's a separate download, and without it there's no window and everything's just in the log.
 #pragma once
 
 #include "common.hpp"

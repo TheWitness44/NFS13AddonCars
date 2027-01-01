@@ -16,7 +16,8 @@ Mode = auto
 ; 1 = sets up every car again each time you launch the game. It's slow, so only use it if something's broken
 AlwaysRebuild = 0
 
-; 1 = shows a small window while cars get set up, and a message if one doesn't work, 0 = only writes it to the log
+; 1 = shows a small window while cars get set up, and a message if one doesn't work, 0 = only writes it to the log.
+; The window only works if NFS13AddonCars.exe (the car maker tool, a separate download) is in the game's folder
 Window = 1
 
 ; 1 = vanilla cars get rims, tuning and paint in Customize Car too, 0 = only addon cars do

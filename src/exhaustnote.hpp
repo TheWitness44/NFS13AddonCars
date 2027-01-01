@@ -12,8 +12,8 @@ struct ExhaustNote {
 };
 ExhaustNote NoteOf(const std::array<u32, kNoteCount>& percent);
 
-// for the running game. You can call it any time and hear it right away
-void SetNote(u32 car, const ExhaustNote& n);
+// for the running game. You can call it any time and hear it right away. key: KeyOf
+void SetNote(u32 key, const ExhaustNote& n);
 using GainFn = char(__cdecl*)(u8* sound, float* out, int);       // 0x5A2260...
 enum NoteGain : u32 { kPopGain, kGurgleGain, kTurboGain, kBlowOffGain, kNoteGains };
 extern GainFn g_gain[kNoteGains];

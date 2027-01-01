@@ -2,6 +2,12 @@
 
 Everything before 2.0.0 is a test build. 2.0.0 will be the first public release.
 
+## 1.27.0 (2027-01-01)
+- You can see and hear each other's builds online: rims, parts, bodykits, paint, tuning, engine sounds and Autosculpt. Everybody who should see them needs the mod.
+- Your car doesn't go back to stock anymore when you go online.
+- Fixed: the logos and pictures in Customize Car's lists still didn't show up in 1.26.1.
+- NFS13AddonCars.exe isn't in the main download anymore. It's only for making cars, so it's a separate one now. The mod works without it, you just don't see the setup window.
+
 ## 1.26.1 (2027-01-01)
 - Fixed: most of the logos and pictures in Customize Car's lists were just white boxes.
 

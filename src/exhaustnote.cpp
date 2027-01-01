@@ -25,7 +25,7 @@ const ExhaustNote* NoteOf(const u8* sound)
 {
     const u8* car = sound ? *reinterpret_cast<const u8* const*>(sound + kSoundCar) : nullptr;
     const u8* spec = car ? SpecAt(car + kCarSpec) : nullptr;
-    return spec ? g_notes.Find(*reinterpret_cast<const u32*>(spec + kSpecCar)) : nullptr;
+    return spec ? g_notes.Find(KeyOf(*reinterpret_cast<const u32*>(spec + kSpecCar), VehicleAt(car))) : nullptr;
 }
 
 // makes everything from about 1000 Hz up quieter or louder, by 12 dB at most
@@ -57,7 +57,7 @@ ExhaustNote NoteOf(const std::array<u32, kNoteCount>& percent)
     return {(static_cast<int>(percent[0]) - 50) / 50.0f, percent[1] / 50.0f, percent[2] / 50.0f, volume};
 }
 
-void SetNote(u32 car, const ExhaustNote& n) { g_notes.Set(car, n); }
+void SetNote(u32 key, const ExhaustNote& n) { g_notes.Set(key, n); }
 
 template <u32 Gain> char __cdecl GainHook(u8* sound, float* out, int k)
 {

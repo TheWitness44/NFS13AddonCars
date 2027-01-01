@@ -1,5 +1,5 @@
 // Tests what cars look like every way they can get into the world and after a pursuit, duplicates at jack
-// spots, the online rules, and which menu pictures get loaded, all on made-up game data. Build it with the plugin's sources except dllmain.cpp and
+// spots, the online rules, other players' builds, and which menu pictures get loaded, all on made-up game data. Build it with the plugin's sources except dllmain.cpp and
 // customize.cpp, at a fixed base away from 0x400000.
 // usage: looks_test.exe <memory image of the game>
 #include "../../src/customize.cpp"
@@ -28,7 +28,8 @@ constexpr u32 kStockCar = 100, kKitCar = 200, kPaintCar = 300, kPlainCar = 400; 
 constexpr u32 kKit = 1, kKitFile = 2001, kKitPaint = 11, kKitPaintLook = 5011, kPaint = 12, kPaintLook = 5012, kDefaultRollout = 77;
 constexpr int kOwnVehicle = 3;
 
-std::vector<u8> g_game(200000), g_profiles(60000), g_rollouts(60000), g_spotData(60000), g_session(60000), g_progress(16);
+std::vector<u8> g_game(200000), g_profiles(60000), g_rollouts(60000), g_spotData(60000), g_session(60000), g_progress(16),
+    g_vehicleData(kVehicleBase + kMostVehicles * kVehicleSize);
 u8 *g_context[4], *g_manager[4], *g_options[4], g_optionsRes[64], g_optionsData[256];
 u32 g_carEntry[3][16];
 std::set<u32> g_unfound;
@@ -106,8 +107,15 @@ bool __fastcall Send(u32* request, void*, const LobbyMessage* m, u32 size, void*
 {
     ++g_sent;
     Check(size == 540 && m->type == 51 && m->request == request[0] && m->player == 0 && m->count <= 10, "the message to the lobby");
-    for (u32 k = 0; k < m->count; ++k)
-        g_me.all.push_back({m->attributes[k].name, m->attributes[k].value});
+    for (u32 k = 0; k < m->count; ++k) {
+        const auto& a = m->attributes[k];
+        Check(std::strlen(a.name) < 16 && std::strlen(a.value) < 32, "an attribute that fits");
+        const auto old = std::find_if(g_me.all.begin(), g_me.all.end(), [&](const auto& p) { return p.first == a.name; });
+        if (old != g_me.all.end())
+            old->second = a.value;
+        else
+            g_me.all.push_back({a.name, a.value});
+    }
     g_me.Show();
     request[2] = 2;
     return true;
@@ -148,9 +156,9 @@ void Lay()
     Field<Group**>(g_packList, 16) = g_groups;
     Field<u16>(g_packList, 20) = static_cast<u16>(std::size(g_groups));
     Field<u8*>(g_packRes, 40) = g_packList;
-    static u8 res[64], cars[kVehicleBase + 4 * kVehicleSize], *manager[2] = {nullptr, cars};
+    static u8 res[64], *manager[2] = {nullptr, g_vehicleData.data()};
     Field<void*>(At(kCarManager), 0) = manager;
-    cars[kVehicleBase + kVehicleSize * kOwnVehicle + kVehicleLoaded] = 1;
+    g_vehicleData[kVehicleBase + kVehicleSize * kOwnVehicle + kVehicleLoaded] = 1;
     Field<u8*>(At(kGameOptions), 0) = res;
     Field<u32>(At(kGameOptions), 4) = 0;
     Field<u8*>(res, 40) = g_optionsData;
@@ -324,8 +332,10 @@ void ListPictures()
     static u8 drive[0x1200];
     const auto open = [&](const char* list, int row) {
         Field<u32>(drive, kDriveSources) = 1;
-        Field<u32>(drive, kDriveLength) = Hash(list ? "Rollouts" : "Widget");
-        Field<u32>(drive, kDriveLength + 4) = Hash(list ? list : "EZTier");
+        // where 0x817FB0 reads them from: the items' path at +0x834, then the length's at +0x8AC
+        Field<u32>(drive, 0x834 + 0x40) = Field<u32>(drive, 0x8AC + 0x40) = Hash(list ? "Rollouts" : "Widget");
+        Field<u32>(drive, 0x834 + 0x44) = Hash("ItsItems");
+        Field<u32>(drive, 0x8AC + 0x44) = Hash(list ? list : "EZTier");
         Field<int>(drive, kDriveItem) = row;
         DriveUpdateHook(drive, nullptr, 1, 0, 0);
     };
@@ -434,6 +444,210 @@ void OnlineRules()
     Check(Calls() == C{{"take", {kDefaultRollout}}, {"first", {kStockCar, 5}}}, "and enters a lobby with one");
 }
 
+int g_drawn = 0;   // 1: the model is drawn, 2: it's skipped
+__declspec(naked) void Drawn() { __asm { mov g_drawn, 1
+                                         ret } }
+__declspec(naked) void Skipped() { __asm { mov g_drawn, 2
+                                           ret } }
+
+// whether the drawing code shows a model on a vehicle, for the body's loop and the wheels'
+bool Draws(u32 vehicle, u32 number, u32 option)
+{
+    u8 draw[0x2B0] = {}, model[0x20] = {};
+    Field<u32>(draw, 0x29C) = vehicle;
+    Field<u16>(model, kModelMark) = PartMark(number, option);
+    const u8 *d = draw, *m = model;
+    g_drawModel = g_drawWheel = (void*)&Drawn;
+    g_nextModel = g_nextWheel = (void*)&Skipped;
+    void *body = (void*)&DrawModelHook, *wheel = (void*)&DrawWheelHook;
+    __asm {
+        push ebx
+        mov ebx, d
+        mov edx, m
+        call body
+        pop ebx
+    }
+    const int first = g_drawn;
+    __asm {
+        push esi
+        mov esi, m
+        mov ecx, wheel
+        push d
+        push 0
+        push ebp
+        lea ebp, [esp]
+        call ecx
+        pop ebp
+        add esp, 8
+        pop esi
+    }
+    Check(first == g_drawn, "the body and the wheels agree");
+    return first == 1;
+}
+
+// calls UpdateDrivers the way a few frames would, past its timer
+void Later()
+{
+    Sleep(260);
+    UpdateDrivers();
+}
+
+void TextOfBuilds()
+{
+    CarBuild b, r;
+    b.car = 0xFFFFFF;
+    b.look.kit = 0xFEDCBA98, b.look.paint = 7;
+    for (u32 k = 0; k < kPartKindCount; ++k)
+        b.look.parts[k] = 0x01020304 * (k + 1);
+    for (u32 k = 0; k < kStanceCount; ++k)
+        b.tuning.stance[k] = 5 * k;
+    b.tuning.note = {0, 100, 35, 90};
+    b.tuning.sound = 9716196;
+    for (u32 k = 0; k < 20; ++k)
+        b.pulled[0xA0000000 + k] = 5 * k;
+    const std::string text = BuildText(b);
+    const auto same = [&] {
+        return r.car == b.car && r.look.kit == b.look.kit && r.look.paint == b.look.paint && std::equal(r.look.parts, std::end(r.look.parts), b.look.parts) &&
+               r.tuning.stance == b.tuning.stance && r.tuning.note == b.tuning.note && r.tuning.sound == b.tuning.sound && r.pulled == b.pulled;
+    };
+    Check(ReadBuild(text, r) && same() && text.size() <= 20 * 31, "a build with everything in it comes out the same and fits");
+    Check(ReadBuild(text + "leftovers", r) && same(), "with an older, longer one still behind it");
+    bool refused = true;
+    for (size_t k = 0; k < text.size(); ++k) {
+        std::string bad = text;
+        bad[k] = bad[k] == 'A' ? 'B' : 'A';
+        refused = refused && !ReadBuild(bad, r) && !ReadBuild(text.substr(0, k), r);
+    }
+    Check(refused && same(), "broken or cut off ones don't count");
+    std::srand(1);
+    for (int n = 0; n < 200000; ++n) {
+        std::string junk(std::rand() % 120, 0);
+        for (char& c : junk)
+            c = static_cast<char>(std::rand());
+        ReadBuild(junk, r);
+    }
+    b = {};
+    b.car = kStockCar;
+    Check(ReadBuild(BuildText(b), r) && same() && BuildText(b).size() < 31, "a stock car takes one attribute");
+}
+
+void OtherBuilds()
+{
+    using C = std::vector<Call>;
+    u8* profiles = g_profiles.data();
+    const auto vehicle = [&](u32 k, u32 car, bool loaded = true) {
+        u8* v = g_vehicleData.data() + kVehicleBase + kVehicleSize * k;
+        v[kVehicleLoaded] = loaded;
+        Field<u32>(v, kVehicleCar) = car;
+    };
+    Packs kits(kKitCar, {{{}, 0, 0, 50, 0, kKitCar, 0}, {{}, 0, 0, kKit, 0, kKitFile, 0}, {{}, 0, 0, 2, 0, 2002, 0}}), sounds(kSoundMenu, {{{}, 0, 0, 60, 0, 0, 0}, {{}, 0, 0, 61, 0, 777, 0}});
+    Group* groups[] = {&kits.group, &g_kitPaints.group, &g_paints.group, &g_spoilers.group, &sounds.group};
+    Field<Group**>(g_packList, 16) = groups;
+    Field<u16>(g_packList, 20) = static_cast<u16>(std::size(groups));
+    PacksThere(true);
+
+    // you're player 0 in a kit car with the second spoiler, and player 1 has the same car with another build
+    Field<u32>(g_game.data(), kGameVisibility) = 3;
+    Car() = kKitCar;
+    g_looks[kKitCar].paint = kKitPaint;
+    g_tunings[kKitCar].stance[0] = 10;
+    Tune(kKitCar);
+    vehicle(kOwnVehicle, kKitCar);
+    Field<u32>(g_session.data(), 27168) = 0;
+    UpdateDrivers();
+    Check(!g_byVehicle && Draws(kOwnVehicle, 5, 1) && Draws(9, 5, 1) && !Draws(9, 5, 0) && Draws(99, 5, 1) && Draws(9, 0, 0),
+          "offline every copy of a car has your parts");
+
+    CarBuild theirs;
+    theirs.car = kKitCar;
+    theirs.look.kit = 2;
+    theirs.look.parts[0] = 21;
+    theirs.tuning.stance[0] = 90;
+    theirs.tuning.sound = 777;
+    std::string text = BuildText(theirs);
+    g_other.all = {{"ADDONCARS00", Fmt("%08X", kKitCar)}};
+    for (size_t k = 0; k * 31 < text.size(); ++k)
+        g_other.all.push_back({Fmt("ADDONBUILD%02u", static_cast<u32>(k)), text.substr(31 * k, 31)});
+    g_other.Show();
+    Field<u32>(g_session.data(), 27168) = 1;
+    Field<u32>(profiles, kProfileInUse + 4) = 1;
+    Field<int>(profiles + kProfileBase + kProfileSize, kProfileVehicle) = 6;
+    vehicle(6, kKitCar);
+    Calls();
+    Later();
+    Check(g_byVehicle && Calls() == C{{"swap", {6, kKitCar, 2002}}}, "online: another player's car gets their kit, and yours stays the way it is");
+    Check(Draws(kOwnVehicle, 5, 1) && !Draws(kOwnVehicle, 5, 0) && Draws(6, 5, 0) && !Draws(6, 5, 1), "the same car has two different spoilers");
+    Check(Draws(9, 5, 0) && !Draws(9, 5, 1) && Draws(99, 5, 0), "cars that aren't a player's are stock");
+    Later();
+    Check(Calls().empty(), "and that's all, until somebody changes something");
+
+    UpdateLobby(g_session.data(), 0);
+    Sleep(5100);   // the first message might still wait for its answer
+    UpdateLobby(g_session.data(), 0);
+    Check(LobbyTold() == Told::Yes, "the lobby took everything");
+    std::string mine = LobbyBuild(g_session.data(), 0);
+    CarBuild told;
+    Check(ReadBuild(mine, told) && told.car == kKitCar && told.look.kit == kKit && told.look.paint == kKitPaint && told.look.parts[0] == 22 &&
+              told.tuning.stance[0] == 10, "the others get your build");
+
+    theirs.look.paint = kKitPaint;
+    text = BuildText(theirs);
+    for (size_t k = 0; k * 31 < text.size(); ++k)
+        if (k + 1 < g_other.all.size())
+            g_other.all[k + 1].second = text.substr(31 * k, 31);
+        else
+            g_other.all.push_back({Fmt("ADDONBUILD%02u", static_cast<u32>(k)), text.substr(31 * k, 31)});
+    g_other.Show();
+    Later();
+    Check(Calls() == C{{"paint", {6, kKitPaintLook}}}, "a new paint doesn't load the car again");
+    Driver late;
+    late.vehicle = 6, late.car = kKitCar, late.worn = {kKitCar, kKitPaintLook};
+    Look kitOnly;
+    kitOnly.kit = 2;
+    Dress(late, kitOnly);
+    Check(Calls() == C{{"swap", {6, kKitCar, 2002}}, {"paint", {6, kKitPaintLook}}}, "a kit that gets here late keeps the paint the game gave them");
+    SwapCarHook(6, kKitCar, 1);
+    Check(Calls() == C{{"swap", {6, kKitCar, 2002}}, {"paint", {6, kKitPaintLook}}}, "when the game loads it, it comes with the kit and paint");
+    SwapLiveryHook(6, kPaintCar, 4444, 1);
+    Check(Calls() == C{{"swap", {6, kPaintCar}}}, "a livery we don't have is left out, because the game would wait for it forever");
+    SwapLiveryHook(6, kStockCar, 4444, 1);
+    Check(Calls() == C{{"swap", {6, kStockCar, 4444}}}, "the game's own cars keep what the game says");
+    vehicle(6, kStockCar);
+    Later();
+    Check(Calls().empty() && Draws(6, 5, 0), "a build for another car isn't used");
+    vehicle(6, kKitCar);
+    Later();
+    Calls();
+
+    // player 1 moves to vehicle 7, then leaves
+    vehicle(6, 0, false);
+    vehicle(7, kKitCar);
+    Field<int>(profiles + kProfileBase + kProfileSize, kProfileVehicle) = 7;
+    g_other.all[1].second[0] ^= 1;   // half of a new build, so the last one stays
+    g_other.Show();
+    Later();
+    Check(Draws(7, 5, 0), "a player's build follows them to another vehicle");
+    Calls();
+    Field<u32>(profiles, kProfileInUse + 4) = 0;
+    Seat(4, nullptr, 0);
+    Later();
+    Check(Calls().empty(), "nobody's left to change");
+
+    Car() = kKitCar;
+    g_looks[kKitCar].paint = 0;
+    SelectPackHook(g_rollouts.data(), nullptr, kKitPaint);
+    Check(g_looks[kKitCar].paint == kKitPaint && Calls() == C{{"select", {kKitPaint}}}, "a paint from the online menu is remembered");
+    FirstCarHook(profiles + kProfileBase, nullptr, kKitCar, 7, nullptr, nullptr);
+    Later();
+    Check(Calls() == C{{"first", {kKitCar, kKitFile}}, {"paint", {3, kKitPaintLook}}}, "you enter a lobby in your build");
+
+    Field<u32>(g_session.data(), 27168) = 0;
+    UpdateDrivers();
+    Check(!g_byVehicle && Draws(9, 5, 1) && Draws(kOwnVehicle, 5, 1), "offline again");
+    Field<Group**>(g_packList, 16) = g_groups;
+    Field<u16>(g_packList, 20) = static_cast<u16>(std::size(g_groups));
+}
+
 }  // namespace
 
 // The game's image needs an address that this program might already be using, so start a second process that has it
@@ -471,11 +685,14 @@ int main(int argc, char** argv)
     }
     peb[2] = image;   // what GetModuleHandleW(nullptr) returns
     Lay();
+    ShowByVehicle(false);
     Entering();
     AfterPursuit();
     Duplicates();
     ListPictures();
     OnlineRules();
+    TextOfBuilds();
+    OtherBuilds();
     std::printf(g_failed ? "%d FAILED\n" : "all ok\n", g_failed);
     std::fflush(stdout);
     TerminateProcess(GetCurrentProcess(), g_failed != 0);

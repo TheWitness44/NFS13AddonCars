@@ -3,6 +3,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
+#include <algorithm>
 #include <cstring>
 
 LobbyCalls Lobby;
@@ -12,11 +13,16 @@ namespace {
 constexpr u32 kGame = 27168, kPlayers = 28816 + 8, kPlayerCount = 12, kPlayerSize = 1632, kPlayerNumber = 368;
 constexpr u32 kAttributes = 0x24, kAttributeSize = 24, kAttributeValue = 12;   // of a player: table, first, end
 constexpr u32 kSetAttributes = 51, kText = 2, kDone = 2, kRequestState = 2;
-constexpr u32 kMostAttributes = 100, kCarsInOne = 2;
+constexpr u32 kMostAttributes = 100, kCarsInOne = 2, kBuildAttributes = 20;
 constexpr DWORD kRetry = 5000, kSettle = 8000;   // ms
 constexpr u32 kMostTries = 20;   // for the same attributes
 
-std::vector<std::string> g_mine;   // the attributes' values: car numbers, 8 digits each
+struct Mine {
+    std::string name, value;
+};
+std::vector<Mine> g_mine;          // the cars first, with 8 digits for each number, then the build
+size_t g_carAttributes = 0;
+Told g_told = Told::No;
 u32 g_request[32];                 // the game's record of the message we're sending
 bool g_sending = false;
 u32 g_tries = 0;
@@ -26,7 +32,9 @@ std::set<const u8*> g_seen;
 
 template <class T> T At(const void* base, u32 off) { return *reinterpret_cast<const T*>(static_cast<const u8*>(base) + off); }
 
+// 15 letters at most
 std::string NameOf(size_t k) { return Fmt("ADDONCARS%02u", static_cast<u32>(k)); }
+std::string BuildName(size_t k) { return Fmt("ADDONBUILD%02u", static_cast<u32>(k)); }
 
 // calls use(player, number) for everybody in the lobby
 template <class Use> void EachPlayer(const u8* session, Use use)
@@ -69,23 +77,24 @@ void __cdecl Ignore(void*, void*) {}
 void Tell(const u8* me, u32 player)
 {
     const auto missing = [&](size_t k) {
-        const char* now = Attribute(me, NameOf(k));
-        return !now || g_mine[k] != now;
+        const char* now = Attribute(me, g_mine[k].name);
+        return !now || g_mine[k].value != now;
     };
     size_t first = 0;
     while (first < g_mine.size() && !missing(first))
         ++first;
     if (first != g_sentFrom)
         g_tries = 0;
-    if (first == g_mine.size() || g_tries == kMostTries || (g_tries && GetTickCount() - g_sentAt < kRetry))
+    g_told = first == g_mine.size() ? Told::Yes : g_tries == kMostTries ? Told::GaveUp : Told::No;
+    if (g_told != Told::No || (g_tries && GetTickCount() - g_sentAt < kRetry))
         return;
     LobbyMessage m = {kSetAttributes};
     for (size_t k = first; k < g_mine.size() && m.count < kLobbyAttributes; ++k) {
         if (!missing(k))
             continue;
         auto& a = m.attributes[m.count++];
-        std::strcpy(a.value, g_mine[k].c_str());
-        std::strcpy(a.name, NameOf(k).c_str());
+        std::strcpy(a.value, g_mine[k].value.c_str());
+        std::strcpy(a.name, g_mine[k].name.c_str());
         a.kind = kText;
     }
     m.player = player;
@@ -107,9 +116,24 @@ void StartLobby(const std::set<u32>& cars)
         if (k / kCarsInOne == kMostAttributes)
             break;
         if (k++ % kCarsInOne == 0)
-            g_mine.emplace_back();
-        g_mine.back() += Fmt("%08X", car);
+            g_mine.push_back({NameOf(g_mine.size()), ""});
+        g_mine.back().value += Fmt("%08X", car);
     }
+    g_carAttributes = g_mine.size();
+}
+
+void SetLobbyBuild(const std::string& text)
+{
+    constexpr size_t kPiece = sizeof(LobbyMessage{}.attributes[0].value) - 1;
+    std::vector<Mine> all(g_mine.begin(), g_mine.begin() + g_carAttributes);
+    for (size_t k = 0; k < kBuildAttributes && k * kPiece < text.size(); ++k)
+        all.push_back({BuildName(k), text.substr(k * kPiece, kPiece)});
+    const auto same = [](const Mine& a, const Mine& b) { return a.name == b.name && a.value == b.value; };
+    if (std::equal(all.begin(), all.end(), g_mine.begin(), g_mine.end(), same))
+        return;
+    g_mine = std::move(all);
+    g_tries = 0;
+    g_told = Told::No;
 }
 
 bool InLobby(const u8* session) { return session && At<void*>(session, kGame); }
@@ -129,8 +153,10 @@ void UpdateLobby(u8* session, u32 player)
                 me = p;
         });
     if (here != g_seen) {
-        if (here.empty())
+        if (here.empty()) {
             g_tries = 0;
+            g_told = Told::No;
+        }
         g_seen = std::move(here);
         g_changedAt = GetTickCount();
     }
@@ -145,5 +171,19 @@ bool LobbyHas(const u8* session, u32 player, u32 car)
         EachPlayer(session, [&](const u8* p, u32 number) { all = all && (number == player || Has(p, car)); });
     return all;
 }
+
+std::string LobbyBuild(const u8* session, u32 player)
+{
+    std::string text;
+    if (InLobby(session))
+        EachPlayer(session, [&](const u8* p, u32 number) {
+            const char* piece = nullptr;
+            for (u32 k = 0; number == player && k < kBuildAttributes && (piece = Attribute(p, BuildName(k))) != nullptr; ++k)
+                text += piece;
+        });
+    return text;
+}
+
+Told LobbyTold() { return g_told; }
 
 bool LobbySettles() { return GetTickCount() - g_changedAt < kSettle; }

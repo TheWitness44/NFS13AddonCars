@@ -19,9 +19,9 @@ This is for Need for Speed: Most Wanted (2012) on PC. An addon car is just a fol
 
 ## 1. Your first car in ten minutes
 
-We're going to make a second Audi R8 with a different name, manufacturer, weight, sound and jack spot. You don't need any other tools for this.
+We're going to make a second Audi R8 with a different name, manufacturer, weight, sound and jack spot. You only need the mod and the car maker tool for this.
 
-1. Install Add-on Cars. Then open the game's folder, click the address bar, type `cmd` and press Enter. That's the window you type the commands into.
+1. Install Add-on Cars. Then get the car maker tool (`NFS13AddonCars.exe`), which is a separate download on [GitHub](https://github.com/TheWitness44/NFS13AddonCars/releases), and put it in the game's folder too. Now open the game's folder, click the address bar, type `cmd` and press Enter. That's the window you type the commands into.
 2. This shows every car in the game and its number:
 
    ```

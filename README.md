@@ -18,9 +18,11 @@ You need the PC version of the game on 1.5. Open the zip, select everything and 
 
 The [readme](release/NFS13%20Add-on%20Cars%20README.txt) in the download covers the rest, like adding cars, updating, uninstalling, and what to do if something breaks.
 
+The car maker tool zip is optional. You only need it if you want to make cars.
+
 ## Make a car
 
-Start with [MAKING_CARS.md](release/addons/MAKING_CARS.md). You'll have your first car in about ten minutes, and after that there's a chapter for everything else you can add to it.
+Get the car maker tool zip too, then start with [MAKING_CARS.md](release/addons/MAKING_CARS.md). You'll have your first car in about ten minutes, and after that there's a chapter for everything else you can add to it.
 
 There's also [DAMAGE.md](release/addons/DAMAGE.md) if your car stretches into spikes when it crashes, and [TURBO_SOUNDS.md](release/addons/TURBO_SOUNDS.md) for every turbo and supercharger sound in the game.
 
@@ -33,7 +35,7 @@ build.bat
 python -I package.py dist
 ```
 
-The first line builds the plugin and the command line tool into `build`. The second one packs the download into `dist`. GitHub does the same thing on every push, see [build.yml](.github/workflows/build.yml).
+The first line builds the plugin and the command line tool into `build`. The second one packs the two downloads into `dist`. GitHub does the same thing on every push, see [build.yml](.github/workflows/build.yml).
 
 If you want to look around in the code:
 

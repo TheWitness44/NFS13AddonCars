@@ -1,5 +1,6 @@
-// Gives the car you're driving a different car's engine sound. It loads that sound next to the stock one and restarts
-// the car's sound from it. It takes a second and there's no loading screen. The car keeps its turbo or supercharger.
+// Gives the car you're driving a different car's engine sound, and online everybody else's too. It loads that sound
+// next to the stock one and restarts the car's sound from it. It takes a second and there's no loading screen. The car
+// keeps its turbo or supercharger.
 #pragma once
 
 #include "tuning.hpp"
@@ -14,8 +15,8 @@ struct SoundStream {
 };
 constexpr SoundStream kSoundStreams[] = {{"SOUND", 10}, {"SOUNDGLOBAL", 8}};
 
-// for the running game. You can call it any time. whose: 0 for stock
-void SetSound(u32 car, u32 whose);
+// for the running game. You can call it any time. key: KeyOf. whose: 0 for stock
+void SetSound(u32 key, u32 whose);
 
 using CarSoundsFn = char(__fastcall*)(u8** cars, void*, int player);   // 0x5951C0, once a frame. Starts and stops the
                                                                        // sounds of every car except the player's

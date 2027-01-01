@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <functional>
 
+#include "carbuild.hpp"
 #include "custmenu.hpp"
 #include "exhaustnote.hpp"
 #include "lobby.hpp"
@@ -41,6 +42,9 @@
 //
 // Online: everybody gets told the car's number, and waits for it if they don't have it (lobby.hpp). 0x8134C0 lists
 // the cars you can pick, 0x75C5D0 is the public match search when you're alone, and 0x6747D0 is the one for a party.
+// Every player has a profile with the number of their vehicle, and their cars go through the same swap functions as
+// yours. What they picked comes through the lobby (carbuild.hpp), and then it's on their vehicle and not on the car,
+// since two people can drive the same one.
 //
 // Parts: 0x8E9C00 draws a car by going through every body model in its files. Spoilers and hoods are separate models
 // that the converter marked (paintpacks.hpp), so we make that loop skip all of them except the one you picked.
@@ -66,24 +70,9 @@ namespace {
 
 CustomizeConfig g_cfg;
 
-struct Look {
-    u32 kit = 0, paint = 0, parts[kPartKindCount] = {};   // pack ids, 0 = nothing picked
-};
 std::map<u32, Look> g_looks;   // by car
 std::map<u32, u32> g_pulled;   // how far each zone you've touched is pulled, in percent, by pack id
 
-template <size_t N> constexpr std::array<u32, N> StockOf(const TuneSlider (&sliders)[N])
-{
-    std::array<u32, N> out = {};
-    for (size_t k = 0; k < N; ++k)
-        out[k] = sliders[k].stock;
-    return out;
-}
-struct Tuning {   // in percent
-    std::array<u32, kStanceCount> stance = StockOf(kStanceSet);
-    std::array<u32, kNoteCount> note = StockOf(kNoteSet);
-    u32 sound = 0;   // whose engine sound it uses. 0: stock
-};
 std::map<u32, Tuning> g_tunings;   // by car
 
 constexpr u32 kImageBase = 0x400000;
@@ -101,10 +90,10 @@ void Say(const std::string& line)
 constexpr u32 kGameplayContext = 0x10EDAD0, kCarManager = 0x10EDAE4, kOnlineManager = 0x10EDB58;
 constexpr u32 kGameProfiles = 0x2F3DC, kGameNetwork = 0x2F3FC, kGameRollouts = 0x2F404;
 constexpr u32 kLocalProfile = 42676, kProfileInUse = 42448, kProfileBase = 16, kProfileSize = 2032, kProfileVehicle = 160;
-constexpr u32 kMaxPlayers = 12, kMaxVehicles = 64;
+constexpr u32 kMaxPlayers = 12;
 constexpr u32 kGameProgress = 85568, kGameOptions = 0x10EDAC0, kGameVisibility = 174564, kPublic = 4;
 constexpr u32 kChosenCar = 33404 + 48, kChosenLivery = kChosenCar + 4, kChosenSize = 216, kPackData = 0x1B0, kCarList = 36768;
-constexpr u32 kVehicleBase = 12368, kVehicleSize = 7232, kVehicleLoaded = 24;
+constexpr u32 kVehicleBase = 12368, kVehicleLoaded = 24, kVehicleCar = 352;
 constexpr u32 kPaintId = 116;
 constexpr u32 kSpots = 80, kSpotSize = 160, kSpotId = 96, kSpotCar = 100, kSpotVehicle = 116, kSpotState = 120, kSpotRequest = 128,
               kSpotAllowed = 152;
@@ -161,17 +150,29 @@ u8* Rollouts()
     return game ? Field<u8*>(game, kGameRollouts) : nullptr;
 }
 
+u8* Profiles()
+{
+    u8* game = Game();
+    return game ? Field<u8*>(game, kGameProfiles) : nullptr;
+}
+
+// a player's profile, or null if nobody has that number. Online everybody has one
+u8* ProfileOf(u32 number)
+{
+    u8* profiles = Profiles();
+    return profiles && number < kMaxPlayers && Field<u32>(profiles, kProfileInUse + 4 * number)
+               ? profiles + kProfileBase + kProfileSize * number : nullptr;
+}
+
 // your profile and its number, or null if there isn't one
 u8* Player(u32* index = nullptr)
 {
-    u8* game = Game();
-    u8* profiles = game ? Field<u8*>(game, kGameProfiles) : nullptr;
+    u8* profiles = Profiles();
     const u32 k = profiles ? Field<u32>(profiles, kLocalProfile) : kMaxPlayers;
-    if (k >= kMaxPlayers || !Field<u32>(profiles, kProfileInUse + 4 * k))
-        return nullptr;
-    if (index)
+    u8* profile = ProfileOf(k);
+    if (profile && index)
         *index = k;
-    return profiles + kProfileBase + kProfileSize * k;
+    return profile;
 }
 
 u8* Session()
@@ -294,16 +295,15 @@ void LoadLooks()
         }
 }
 
-bool g_online = false;   // everybody's cars look the way the game has them while this is on, since other people can
-                         // drive the same ones
+bool g_online = false;
 
-void Tune(u32 car)
+void Tune(u32 key, const Tuning& t)
 {
-    const Tuning t = g_online ? Tuning{} : g_tunings[car];
-    SetStance(car, StanceOf(t.stance));
-    SetNote(car, NoteOf(t.note));
-    SetSound(car, t.sound);
+    SetStance(key, StanceOf(t.stance));
+    SetNote(key, NoteOf(t.note));
+    SetSound(key, t.sound);
 }
+void Tune(u32 car) { Tune(car, g_tunings[car]); }
 
 DWORD g_saveDue = 0;   // when to save what the sliders changed, so it's not on every step
 
@@ -347,44 +347,72 @@ void SaveLooks()
 }
 
 // parts
-u8 g_shownOption[kMaxPartGroups + 1];   // by part group number. It's the first option until the game's data is there
+// By part group number. It's the first option until the game's data is there.
+using ShownOptions = std::array<u8, kMaxPartGroups + 1>;
+ShownOptions g_shownOption, g_shownOn[kMostVehicles], g_shownStock;   // what you picked, online by vehicle, and stock
+// what the drawing code uses for each vehicle, then for anything that isn't one
+const u8* g_shownRows[kMostVehicles + 1];
 bool g_partsKnown = false;
 
-// tells the drawing code which parts to show on each car
-void ShowParts()
+// Fills in which parts to show. lookOf(car) gives the look that has them, or null for stock.
+template <class LookOf> bool ChooseParts(ShownOptions& out, LookOf lookOf)
 {
-    g_partsKnown = EachGroup(Rollouts(), [&](const Group& g, const DataRef&) {
+    return EachGroup(Rollouts(), [&](const Group& g, const DataRef&) {
         if (!(g.id & kPartGroups) || g.id == SculptGroupId(PartGroupCar(g.id)))
             return false;
         const auto n = g_cfg.partNumbers.find(g.id);
         if (n == g_cfg.partNumbers.end() || n->second > kMaxPartGroups)
             return false;
-        const auto look = g_looks.find(PartGroupCar(g.id));
+        const Look* look = lookOf(PartGroupCar(g.id));
         const u32 kind = PartGroupKind(g.id);
         u8 shown = 0;
-        for (u8 k = 0; !g_online && look != g_looks.end() && kind < kPartKindCount && k < g.count; ++k)
-            if (g.packs[k] && g.packs[k]->id == look->second.parts[kind])
+        for (u8 k = 0; look && kind < kPartKindCount && k < g.count; ++k)
+            if (g.packs[k] && g.packs[k]->id == look->parts[kind])
                 shown = k;
-        g_shownOption[n->second] = shown;
+        out[n->second] = shown;
         return false;
     });
+}
+
+const Look* LookOf(u32 car)
+{
+    const auto it = g_looks.find(car);
+    return it != g_looks.end() ? &it->second : nullptr;
+}
+
+void ShowParts() { g_partsKnown = ChooseParts(g_shownOption, LookOf); }
+
+// whether the drawing code goes by vehicle
+void ShowByVehicle(bool on)
+{
+    for (u32 k = 0; k < kMostVehicles; ++k)
+        g_shownRows[k] = on ? g_shownOn[k].data() : g_shownOption.data();
+    g_shownRows[kMostVehicles] = on ? g_shownStock.data() : g_shownOption.data();
 }
 
 void* g_drawModel;   // runs the instructions we replaced, then carries on with the model
 void* g_nextModel;   // 0x8EA8BA, where the loop goes to the next model
 
-// Inside the loop over a car's body models. edx is the model, and eax, ecx and the flags are free here.
+// Inside the loop over a car's body models. edx is the model, ebx what's being drawn (its vehicle is at +29Ch), and
+// eax, ecx and the flags are free here.
 __declspec(naked) void DrawModelHook()
 {
-    static_assert(kModelMark == 0x1A && kMaxOptions == 32, "the code below counts on both");
+    static_assert(kModelMark == 0x1A && kMaxOptions == 32 && kMostVehicles == 16, "the code below counts on these");
     __asm {
         movzx ecx, word ptr [edx + 1Ah]
         test ecx, ecx
         jz draw
-        mov eax, ecx
+        mov eax, [ebx + 29Ch]
+        cmp eax, 16
+        jb known
+        mov eax, 16
+    known:
+        mov eax, g_shownRows[eax * 4]
         shr ecx, 5
-        and eax, 31
-        cmp al, g_shownOption[ecx]
+        mov al, [eax + ecx]
+        mov cl, [edx + 1Ah]
+        and cl, 31
+        cmp al, cl
         jne skip
     draw:
         jmp dword ptr [g_drawModel]
@@ -396,7 +424,7 @@ __declspec(naked) void DrawModelHook()
 void* g_drawWheel;   // same thing for the loop over a wheel's models, which continues at 0x8E5C21
 void* g_nextWheel;
 
-// esi is the model, and edx and the flags are free here
+// esi is the model, [ebp + 8] what's being drawn, and edx and the flags are free here
 __declspec(naked) void DrawWheelHook()
 {
     __asm {
@@ -404,10 +432,18 @@ __declspec(naked) void DrawWheelHook()
         test edx, edx
         jz draw
         push eax
-        mov eax, edx
+        mov eax, [ebp + 8]
+        mov eax, [eax + 29Ch]
+        cmp eax, 16
+        jb known
+        mov eax, 16
+    known:
+        mov eax, g_shownRows[eax * 4]
         shr edx, 5
-        and eax, 31
-        cmp al, g_shownOption[edx]
+        mov al, [eax + edx]
+        mov dl, [esi + 1Ah]
+        and dl, 31
+        cmp al, dl
         pop eax
         jne skip
     draw:
@@ -426,14 +462,28 @@ u32 PercentOf(const SculptZone& z)
     return it != g_pulled.end() ? it->second : z.start;
 }
 
-void Pull(const SculptZone& z) { PullZone(static_cast<size_t>(&z - g_cfg.sculpt.zones.data()), PercentOf(z) / 100.0f); }
+void Pull(const SculptZone& z, u32 percent) { PullZone(static_cast<size_t>(&z - g_cfg.sculpt.zones.data()), percent / 100.0f); }
+void Pull(const SculptZone& z) { Pull(z, PercentOf(z)); }
 
-// the file your car is using right now, either the car's or its kit's
-u32 CarFile(u8* rollouts, u32 car)
+// the file a car with this look is using, either the car's or its kit's
+u32 CarFile(u8* rollouts, u32 car, const Look* look)
 {
-    const auto look = g_looks.find(car);
-    const Pack* kit = look != g_looks.end() ? PackById(Kits(rollouts, car), look->second.kit) : nullptr;
+    const Pack* kit = look ? PackById(Kits(rollouts, car), look->kit) : nullptr;
     return kit ? kit->livery : car;
+}
+u32 CarFile(u8* rollouts, u32 car) { return CarFile(rollouts, car, LookOf(car)); }
+
+// whether a zone is for the kit or one of the parts that a look has on
+bool IsOn(const SculptZone& z, const Look& look, const ShownOptions& shown)
+{
+    const u32 file = CarFile(Rollouts(), z.car, &look);
+    if (z.shows.count({file, u16{0}}))
+        return true;
+    for (u32 kind = 0; kind < kPartKindCount; ++kind)
+        if (const auto n = g_cfg.partNumbers.find(PartGroupId(z.car, kind)); n != g_cfg.partNumbers.end() && n->second <= kMaxPartGroups)
+            if (z.shows.count({file, PartMark(n->second, shown[n->second])}))
+                return true;
+    return false;
 }
 
 // The zones for what a page lists. Page 0 is the car's kits, and the others are options for one kind of part.
@@ -478,12 +528,22 @@ bool InPursuit()
     return chase != 0;
 }
 
-bool IsLoaded(int vehicle)
+// null if there's no car in it
+u8* LoadedVehicle(int vehicle)
 {
     void* manager = Field<void*>(At(kCarManager), 0);
     u8* vehicles = manager ? Field<u8*>(manager, 4) : nullptr;
-    return vehicles && vehicle >= 0 && vehicle < static_cast<int>(kMaxVehicles) &&
-           vehicles[kVehicleBase + kVehicleSize * vehicle + kVehicleLoaded];
+    if (!vehicles || vehicle < 0 || vehicle >= static_cast<int>(kMostVehicles))
+        return nullptr;
+    u8* v = vehicles + kVehicleBase + kVehicleSize * vehicle;
+    return v[kVehicleLoaded] ? v : nullptr;
+}
+bool IsLoaded(int vehicle) { return LoadedVehicle(vehicle) != nullptr; }
+
+u32 VehicleCar(int vehicle)
+{
+    u8* v = LoadedVehicle(vehicle);
+    return v ? Field<u32>(v, kVehicleCar) : 0;
 }
 
 // the paint on a loaded vehicle, 0 if we can't tell
@@ -545,49 +605,76 @@ bool g_firstKit = false;                 // we didn't know the kits yet at that 
 bool g_kitLoading = false;
 std::map<u8*, u32> g_spotPaints;         // paints for parked cars that are still loading, by spot
 
-// whether this is your vehicle turning into a car you've customized
-bool IsPlayersCar(int vehicle, u32 car)
-{
-    if (!g_cfg.cars.count(car) || Online())
-        return false;
-    u8* player = Player();
-    return player && vehicle >= 0 && Field<int>(player, kProfileVehicle) == vehicle;
-}
-
-// how to load a car so it looks the way you set it up
+// how to load a car so it looks the way somebody set it up
 struct Outfit {
-    u32 livery;   // the livery or paint to load it with, 0 for none
-    u32 paint;    // the paint to add once it has a vehicle, 0 for none
+    u32 livery = 0;   // the livery or paint to load it with, 0 for none
+    u32 paint = 0;    // the paint to add once it has a vehicle, 0 for none
 };
 
-// asked: the livery or paint the game wants, 0 for none. Only used if you didn't pick anything
-Outfit OutfitOf(u32 car, u32 asked)
+// Everybody you're online with, by number. You're one of them.
+struct Driver {
+    int vehicle = -1;
+    u32 car = 0;
+    std::string text;       // what their game said about the car
+    CarBuild build;
+    bool shown = false;     // it's on their vehicle
+    Outfit worn;            // what we last loaded that with
+};
+std::array<Driver, kMaxPlayers> g_drivers;
+
+const Look kStockLook;
+
+// What a player picked for a car that their vehicle is turning into. Null if it isn't a player's or the car doesn't have
+// anything to pick.
+const Look* LookFor(int vehicle, u32 car)
+{
+    if (vehicle < 0 || !g_cfg.cars.count(car))
+        return nullptr;
+    const auto drives = [&](u8* profile) { return profile && Field<int>(profile, kProfileVehicle) == vehicle; };
+    const Look* look = LookOf(car);
+    if (drives(Player()))
+        return look ? look : &kStockLook;
+    for (u32 k = 0; k < kMaxPlayers && Online(); ++k)
+        if (drives(ProfileOf(k)))
+            return g_drivers[k].build.car == car ? &g_drivers[k].build.look : &kStockLook;
+    return nullptr;
+}
+
+// asked: the livery or paint the game wants, 0 for none. Only used if nothing was picked
+Outfit OutfitOf(const Look& look, u32 car, u32 asked)
 {
     u8* rollouts = Rollouts();
     const Group *kits = Kits(rollouts, car), *paints = Paints(rollouts, car);
-    const auto it = g_looks.find(car);
-    const Look look = it != g_looks.end() ? it->second : Look{};
     const Pack* kit = PackById(kits, look.kit);
     const Pack* paint = PackById(paints, look.paint);
     const bool askedKit = asked && FindPack(kits, [&](const Pack& p) { return p.livery == asked; });
+    // somebody's copy of an addon car can have a kit that yours doesn't, and the game would wait for it forever
+    if (Online() && IsAddon(car) && !askedKit && !FindPack(paints, [&](const Pack& p) { return p.Look() == asked; }))
+        asked = 0;
     const u32 paintId = paint ? paint->Look() : askedKit ? 0 : asked;
     if (kits)
         return {kit ? kit->livery : askedKit ? asked : car, paintId};
     return {paintId, 0};
 }
 
-// Whether you've customized a car, in which case OutfitOf gives you that look. Always false online.
-bool HasOutfit(u32 car)
+// the kit and paint you picked for a car, null if you didn't
+const Look* PickedLook(u32 car)
 {
-    const auto it = g_looks.find(car);
-    return it != g_looks.end() && (it->second.kit || it->second.paint) && g_cfg.cars.count(car) && !Online();
+    const Look* look = LookOf(car);
+    return look && (look->kit || look->paint) && g_cfg.cars.count(car) ? look : nullptr;
 }
 
-int SwapWithLook(int vehicle, u32 car, u32 asked, u32 flag)
+int SwapWithLook(const Look& look, int vehicle, u32 car, u32 asked, u32 flag)
 {
-    g_firstPaint = 0;
-    g_firstKit = false;
-    const Outfit o = OutfitOf(car, asked);
+    u8* player = Player();
+    if (player && Field<int>(player, kProfileVehicle) == vehicle) {
+        g_firstPaint = 0;
+        g_firstKit = false;
+    }
+    const Outfit o = OutfitOf(look, car, asked);
+    for (Driver& d : g_drivers)
+        if (d.vehicle == vehicle)
+            d.worn = o;
     if (!o.livery)
         return g_swapCar(vehicle, car, flag);
     const int r = g_swapLivery(vehicle, car, o.livery, flag);
@@ -728,20 +815,23 @@ int __stdcall SwapCarHook(int vehicle, u32 car, u32 flag)
     if (_ReturnAddress() == At(kLeftCarReturn))
         if (const u32 kit = ChosenKit(car))
             return g_swapLivery(vehicle, car, kit, flag);
-    return IsPlayersCar(vehicle, car) ? SwapWithLook(vehicle, car, 0, flag) : g_swapCar(vehicle, car, flag);
+    const Look* look = LookFor(vehicle, car);
+    return look ? SwapWithLook(*look, vehicle, car, 0, flag) : g_swapCar(vehicle, car, flag);
 }
 
 int __stdcall SwapLiveryHook(int vehicle, u32 car, u32 livery, u32 flag)
 {
-    return IsPlayersCar(vehicle, car) ? SwapWithLook(vehicle, car, livery, flag) : g_swapLivery(vehicle, car, livery, flag);
+    const Look* look = LookFor(vehicle, car);
+    return look ? SwapWithLook(*look, vehicle, car, livery, flag) : g_swapLivery(vehicle, car, livery, flag);
 }
 
 // A parked car that's coming into range. Its paint has to wait until the game has a vehicle for it.
 void* __fastcall RequestHook(void* self, void*, int a, u32 car, u32 livery, const void* b, const void* c, const void* d,
                              int e, int f, u8* result)
 {
-    if (_ReturnAddress() == At(kSpotCarReturn) && HasOutfit(car)) {
-        const Outfit o = OutfitOf(car, livery);
+    const Look* look = _ReturnAddress() == At(kSpotCarReturn) && !Online() ? PickedLook(car) : nullptr;
+    if (look) {
+        const Outfit o = OutfitOf(*look, car, livery);
         g_spotPaints[result - kSpotRequest] = o.paint;
         livery = o.livery;
     }
@@ -765,8 +855,8 @@ u32* __fastcall TakenPaintHook(void* swap, void*, u32* out)
 {
     g_takenPaint(swap, nullptr, out);
     const u32 car = ChosenCar(Rollouts());
-    if (HasOutfit(car))
-        if (const Pack* paint = PackById(Paints(Rollouts(), car), g_looks[car].paint))
+    if (const Look* look = PickedLook(car))
+        if (const Pack* paint = PackById(Paints(Rollouts(), car), look->paint))
             *out = paint->Look();
     return out;
 }
@@ -827,15 +917,20 @@ char __fastcall FirstCarHook(u8* profile, void*, u32 car, u32 livery, const void
         if (LeaveAddonCar(car)) {
             car = OwnCar(Rollouts());
             livery = OwnLivery(Rollouts());
-        } else if (HasOutfit(car)) {
-            const Outfit o = OutfitOf(car, livery);
+        } else if (const Look* look = PickedLook(car)) {
+            const Outfit o = OutfitOf(*look, car, livery);
             g_firstPaint = o.paint;
-            g_firstKit = g_looks[car].kit && !Kits(Rollouts(), car);
+            g_firstKit = look->kit && !Kits(Rollouts(), car);
             livery = o.livery;
             Say(Fmt("customize: entering the world in car %u with livery %u, paint %u%s", car, o.livery, o.paint,
                     g_firstKit ? "; its bodykit follows" : ""));
         }
+    } else if (Online() && IsAddon(car)) {
+        livery = OutfitOf(kStockLook, car, livery).livery;
     }
+    for (u32 k = 0; k < kMaxPlayers; ++k)
+        if (profile == ProfileOf(k))
+            g_drivers[k] = {}, g_drivers[k].worn.livery = livery;
     return g_firstCar(profile, nullptr, car, livery, place, direction);
 }
 
@@ -849,7 +944,8 @@ void FinishFirstCar()
     if (g_firstKit && Kits(Rollouts(), car)) {
         g_kitChosenAt = GetTickCount();
         g_kitLoading = true;
-        SwapWithLook(vehicle, car, g_firstPaint, 1);
+        const Look* look = LookOf(car);
+        SwapWithLook(look ? *look : kStockLook, vehicle, car, g_firstPaint, 1);
     } else if (g_firstPaint) {
         SetPaint(vehicle, std::exchange(g_firstPaint, 0));
     }
@@ -920,8 +1016,14 @@ bool IsSlider(u8* rollouts, u32 car, u32 id)
 u32 __fastcall SelectPackHook(u8* rollouts, void*, u32 id)
 {
     const u32 car = ChosenCar(rollouts);
-    if (!car)
+    if (!car) {
+        const u32 own = OwnCar(rollouts);
+        if (g_cfg.cars.count(own) && PackById(Paints(rollouts, own), id)) {   // the game's menu for online
+            g_looks[own].paint = id;
+            SaveLooks();
+        }
         return g_selectPack(rollouts, nullptr, id);
+    }
     if (IsSlider(rollouts, car, id))
         return 0;   // DriveHook handles it
     if (const Pack* sound = PackById(FindGroup(rollouts, kSoundMenu), id)) {
@@ -1080,7 +1182,9 @@ u32 __fastcall ButtonsHook(u8* buttons, void*, void* pads)
 }
 
 // The list that's open in Easy Drive, as the hash of its count property, and the row under the cursor.
-constexpr u32 kDriveLength = 0x834 + 0x40;   // the path of the first source's length, one hash for each name in it
+// The first source starts at +0x834 with two paths of 0x78 bytes, one for its items and one for how many there are
+// (0x817FB0). A path has its names at +0x40, one hash each.
+constexpr u32 kDriveLength = 0x834 + 0x78 + 0x40;
 u32 g_openList = 0;
 int g_openRow = 0;
 
@@ -1341,15 +1445,163 @@ int __fastcall LiveriesHook(u8* rollouts, void*)
     return car && !g_cfg.stock.count(car) ? 0 : g_liveries(rollouts, nullptr);
 }
 
+// everything you picked for a car
+CarBuild BuildOf(u32 car)
+{
+    CarBuild b;
+    b.car = car;
+    if (const Look* look = LookOf(car))
+        b.look = *look;
+    if (const auto t = g_tunings.find(car); t != g_tunings.end())
+        b.tuning = t->second;
+    for (const SculptZone& z : g_cfg.sculpt.zones)
+        if (const auto p = g_pulled.find(z.pack); z.car == car && p != g_pulled.end() && IsOn(z, b.look, g_shownOption))
+            b.pulled.insert(*p);
+    return b;
+}
+
+// Everybody with the same car and kit shares its meshes, so they can only have one shape. Yours comes first.
+void PullForEverybody()
+{
+    const u32 own = OwnNumber();
+    for (const SculptZone& z : g_cfg.sculpt.zones) {
+        u32 percent = z.start;
+        for (u32 n = 0; n <= kMaxPlayers; ++n) {
+            const u32 k = n ? n - 1 : own;
+            const Driver* d = k < kMaxPlayers ? &g_drivers[k] : nullptr;
+            if (!d || !d->shown || d->car != z.car || d->build.car != z.car || !IsOn(z, d->build.look, g_shownOn[d->vehicle]))
+                continue;
+            if (const auto p = d->build.pulled.find(z.pack); p != d->build.pulled.end())
+                percent = p->second;
+            break;
+        }
+        Pull(z, percent);
+    }
+}
+
+// puts a build on a vehicle, all except its kit and paint. Null for stock. False if the game's data isn't there yet
+bool ShowOn(u32 vehicle, const CarBuild* b)
+{
+    if (!ChooseParts(g_shownOn[vehicle], [&](u32 car) { return b && b->car == car ? &b->look : nullptr; }))
+        return false;
+    Tuning t = b ? b->tuning : Tuning{};
+    if (!FindPack(FindGroup(Rollouts(), kSoundMenu), [&](const Pack& p) { return p.livery == t.sound; }))
+        t.sound = 0;
+    Tune(kVehicleKeys + vehicle, t);
+    return true;
+}
+
+// loads the kit and paint of a build that got here after the car
+void Dress(Driver& d, const Look& look)
+{
+    u8* rollouts = Rollouts();
+    const bool kits = Kits(rollouts, d.car) != nullptr;
+    const Outfit worn = d.worn;
+    const u32 had = kits ? worn.paint : worn.livery;
+    const Outfit o = d.worn = OutfitOf(look, d.car, had);
+    const u32 paint = kits ? o.paint : o.livery;
+    const bool swap = kits ? o.livery != (worn.livery ? worn.livery : d.car)
+                           : paint != had && FindPack(Paints(rollouts, d.car), [&](const Pack& p) { return paint && p.livery == paint; });
+    if (swap)
+        g_swapLivery(d.vehicle, d.car, o.livery, 1);
+    if (paint && (kits ? swap || paint != had : !swap && paint != had))
+        SetPaint(d.vehicle, paint);
+}
+
+// what the lobby did with what we told it, since that's up to the game's servers
+void LogLobby()
+{
+    static Told last = Told::No;
+    const Told now = LobbyTold();
+    if (now != last && now != Told::No)
+        Say(now == Told::Yes ? "online: the lobby knows your addon cars and your build"
+                             : "online: the lobby didn't take your addon cars and your build, so the others can't see them");
+    last = now;
+}
+
+// runs every frame. Gives everybody's car online what they picked for it, and tells them what you picked
+void UpdateDrivers()
+{
+    static DWORD checked = 0;
+    const bool online = Online();
+    if (!online) {
+        if (std::exchange(g_online, false)) {
+            g_byVehicle = false;
+            ShowByVehicle(false);
+            g_drivers = {};
+            for (const SculptZone& z : g_cfg.sculpt.zones)
+                Pull(z, PercentOf(z));
+        }
+        return;
+    }
+    if (g_online && GetTickCount() - checked < 250)
+        return;
+    checked = GetTickCount();
+    u8 *rollouts = Rollouts(), *session = Session();
+    const u32 own = OwnNumber(), ownCar = OwnCar(rollouts);
+    const CarBuild mine = BuildOf(ownCar);
+    SetLobbyBuild(g_cfg.cars.count(ownCar) ? BuildText(mine) : "");
+    LogLobby();
+    if (!g_online)
+        for (u32 k = 0; k < kMostVehicles; ++k)
+            ShowOn(k, nullptr);
+
+    const auto vehicleOf = [](u32 k) {
+        u8* profile = ProfileOf(k);
+        const int vehicle = profile ? Field<int>(profile, kProfileVehicle) : -1;
+        return vehicle < static_cast<int>(kMostVehicles) ? vehicle : -1;
+    };
+    for (u32 k = 0; k < kMaxPlayers; ++k)   // before anybody else gets those vehicles
+        if (Driver& d = g_drivers[k]; d.vehicle >= 0 && d.vehicle != vehicleOf(k)) {
+            ShowOn(d.vehicle, nullptr);
+            d.shown = false;
+        }
+    bool changed = false;
+    for (u32 k = 0; k < kMaxPlayers; ++k) {
+        Driver& d = g_drivers[k];
+        d.vehicle = vehicleOf(k);
+        if (!ProfileOf(k)) {
+            d = {};
+            continue;
+        }
+        const std::string text = k == own ? BuildText(mine) : LobbyBuild(session, k);
+        if (CarBuild b; text != d.text && ReadBuild(text, b)) {
+            d.build = k == own ? mine : std::move(b);
+            d.text = text;
+            d.shown = false;
+        }
+        if (!IsLoaded(d.vehicle))
+            continue;
+        const u32 car = VehicleCar(d.vehicle);
+        if (car != std::exchange(d.car, car))
+            d.shown = false;
+        if (d.shown)
+            continue;
+        const bool has = d.build.car == car && g_cfg.cars.count(car);
+        if (!ShowOn(d.vehicle, has ? &d.build : nullptr))
+            continue;
+        d.shown = changed = true;
+        if (!has)
+            continue;
+        if (k == own && !g_online)
+            d.worn = OutfitOf(d.build.look, car, 0);   // you already had it on
+        else
+            Dress(d, d.build.look);
+        if (k != own)
+            Say(Fmt("online: player %u's car %u has their build on", k, car));
+    }
+    if (changed || !g_online)
+        PullForEverybody();
+    if (!std::exchange(g_online, true)) {
+        ShowByVehicle(true);
+        g_byVehicle = true;
+    }
+}
+
 // runs every frame that has cars
 char __fastcall CarsHook(u8** cars, void*, int player)
 {
-    if (const bool online = Online(); online != g_online) {
-        g_online = online;
-        ShowParts();
-        for (const auto& [car, tuning] : g_tunings)
-            Tune(car);
-    }
+    UpdateDrivers();
     g_chased = !g_online && (g_chased || InPursuit());
     WatchLobby();
     return CarSoundsHook(cars, nullptr, player);
@@ -1548,6 +1800,7 @@ void StartCustomize(CustomizeConfig cfg)
     for (const u32 car : g_cfg.cars)
         if (g_tunings.count(car))
             Tune(car);
+    ShowByVehicle(false);
     StartSculpt(std::move(g_cfg.sculpt.parts), g_cfg.sculpt.zones.size(), At(kDeviceContext));
     for (const SculptZone& z : g_cfg.sculpt.zones)
         Pull(z);

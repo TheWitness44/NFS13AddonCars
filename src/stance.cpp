@@ -5,7 +5,7 @@
 // What the game draws a car from (addresses for NFS13.exe 1.5): +0x00 where the body is in the world (4 rows), +0x260
 // its graphics spec {resource, offset}, +0x280 where the wheels are on the car. 0x8E14C0 fills in the wheels one at a
 // time, and by then the first two are already there. It's the same for racers, parked cars and traffic.
-constexpr u32 kDrawSpec = 0x260, kWheelCount = 0x13;
+constexpr u32 kDrawSpec = 0x260, kDrawVehicle = 0x29C, kWheelCount = 0x13;
 
 namespace {
 
@@ -60,12 +60,12 @@ void PlaceWheel(const Stance& s, const std::array<Tyre, 2>& tyres, float* wheel)
     at[1] += t.radius * (s.size[axle] * c - 1) + t.edge * n - s.lift;
 }
 
-void SetStance(u32 car, const Stance& s) { g_stances.Set(car, s); }
+void SetStance(u32 key, const Stance& s) { g_stances.Set(key, s); }
 
 void __fastcall WheelHook(u8* draw, void*, u32 wheel, float spin, const float* place)
 {
     const u8* spec = SpecAt(draw + kDrawSpec);
-    const Stance* s = spec ? g_stances.Find(*reinterpret_cast<const u32*>(spec + kSpecCar)) : nullptr;
+    const Stance* s = spec ? g_stances.Find(KeyOf(*reinterpret_cast<const u32*>(spec + kSpecCar), *reinterpret_cast<const u32*>(draw + kDrawVehicle))) : nullptr;
     if (!s || !spec[kWheelCount])
         return g_wheel(draw, nullptr, wheel, spin, place);
     const u8* t = spec + kSpecTyres;
