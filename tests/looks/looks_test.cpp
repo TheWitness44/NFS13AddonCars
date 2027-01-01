@@ -1,6 +1,7 @@
 // Tests what cars look like every way they can get into the world and after a pursuit, duplicates at jack
-// spots, the online rules, other players' builds, and which menu pictures get loaded, all on made-up game data. Build it with the plugin's sources except dllmain.cpp and
-// customize.cpp, at a fixed base away from 0x400000.
+// spots, the online rules, other players' builds, customizing online, and which menu pictures get loaded, all on
+// made-up game data. Build it with the plugin's sources except dllmain.cpp and customize.cpp, at a fixed base away from
+// 0x400000.
 // usage: looks_test.exe <memory image of the game>
 #include "../../src/customize.cpp"
 
@@ -531,6 +532,54 @@ void TextOfBuilds()
     Check(ReadBuild(BuildText(b), r) && same() && BuildText(b).size() < 31, "a stock car takes one attribute");
 }
 
+// you're in a lobby in the kit car, with its first kit and second spoiler
+void CustomizeOnline()
+{
+    using C = std::vector<Call>;
+    u8* rollouts = g_rollouts.data();
+    int count = 0;
+    Later();
+    Calls();
+    Check(ListCount<0>(rollouts, &count, 0) && count == 3, "online: the bodykit page has your car's kits");
+    SelectPackHook(rollouts, nullptr, 2);
+    SwapLiveryHook(kOwnVehicle, kKitCar, 2002, 1);   // the game does this when you pick it
+    Calls();
+    Later();
+    Check(g_looks[kKitCar].kit == 2 && Calls().empty(), "a kit you pick loads once");
+    SelectPackHook(rollouts, nullptr, 21);
+    Later();
+    Check(Calls().empty() && Draws(kOwnVehicle, 5, 0) && !Draws(kOwnVehicle, 5, 1), "a spoiler you pick shows right away");
+    g_cops = true;
+    SelectPackHook(rollouts, nullptr, 22);
+    SelectPackHook(rollouts, nullptr, kKit);
+    Check(Calls().empty() && g_looks[kKitCar].kit == 2 && g_looks[kKitCar].parts[0] == 21, "not in a pursuit though");
+    SelectPackHook(rollouts, nullptr, kKitPaint);
+    Check(Calls() == C{{"select", {kKitPaint}}}, "except for paint, same as the game");
+    g_cops = false;
+
+    const auto told = [&] {
+        for (int n = 0; n < 2; ++n) {
+            UpdateLobby(g_session.data(), 0);
+            Sleep(5100);
+        }
+        UpdateLobby(g_session.data(), 0);
+        CarBuild b;
+        return ReadBuild(LobbyBuild(g_session.data(), 0), b) ? b : CarBuild{};
+    };
+    g_tunings[kKitCar].stance[0] = 65;
+    g_saveDue = GetTickCount() + 1500;
+    Later();
+    const CarBuild before = told();
+    Check(before.look.kit == 2 && before.look.parts[0] == 21 && before.tuning.stance[0] == 10, "the lobby gets what you picked, but not every step of a slider");
+    SaveLooks();
+    Later();
+    Check(told().tuning.stance[0] == 65, "it gets where the slider ended up");
+
+    g_looks[kKitCar].kit = kKit;
+    g_looks[kKitCar].parts[0] = 22;
+    ShowParts();
+}
+
 void OtherBuilds()
 {
     using C = std::vector<Call>;
@@ -640,6 +689,7 @@ void OtherBuilds()
     FirstCarHook(profiles + kProfileBase, nullptr, kKitCar, 7, nullptr, nullptr);
     Later();
     Check(Calls() == C{{"first", {kKitCar, kKitFile}}, {"paint", {3, kKitPaintLook}}}, "you enter a lobby in your build");
+    CustomizeOnline();
 
     Field<u32>(g_session.data(), 27168) = 0;
     UpdateDrivers();

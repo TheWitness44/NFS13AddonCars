@@ -8,9 +8,10 @@
 #include "modmenu.hpp"
 #include "sliderrow.hpp"
 
-const char* const kCustomizeScreen = "UI\\SCREENS2\\371621.BNDL";
 const char* const kGameModes = "GAMELOGIC\\GAMEMODES.BNDL";
 const char* const kSliderItems[kSliderPages] = {"SLIDERITEM", "STANCEITEM", "VOICEITEM"};
+
+std::string ScreenFile(u32 screen) { return Fmt("UI\\SCREENS2\\%u.BNDL", screen); }
 
 namespace {
 
@@ -18,7 +19,7 @@ namespace {
 // widget pointers, +0x21 u8 widget count. A widget: +0x0C name {offset from the field, length with the 0}, +0x18 id.
 // What a page shows is also in the widget's JSON, which has the bindings. That's a type 0x70 resource with the CRC-32
 // of "<name>_<id>.json" in lower case as its id.
-constexpr u64 kScreenRes = 0x010000000005ABA5ull;
+u64 ScreenRes(u32 screen) { return 0x0100000000000000ull | screen; }
 constexpr u32 kGroups = 0x1C, kGroupCount = 0x20;
 constexpr u32 kGroupSize = 0x24, kGroupId = 0x14, kGroupWidgets = 0x1C, kGroupWidgetCount = 0x21;
 constexpr u32 kWidgetName = 0x0C, kWidgetIds = 0x14, kWidgetId = 0x18, kWidgetIdCount = 0x3D;
@@ -42,6 +43,8 @@ constexpr u32 kPaintImages = 1679550, kImageSources = 0x4C, kImageSourceCount = 
 
 constexpr u32 kModsGroup = 995968, kPaintGroup = 2210908;                  // the game's mod class and paint pages
 constexpr u32 kPaintTier = 1679560, kPaintItem = 2210909, kModsLinks = 2210910;
+constexpr u32 kOnlinePaintGroup = 1679559, kOnlinePaintItem = 1679562;      // the same page online
+constexpr u32 kOnlineFirstGroup = 1679696, kOnlineFirstTier = 1679697, kOnlineFirstLinks = 1679698;
 constexpr u32 kFirstGroup = 9100001, kFirstTier = 9100002, kFirstLinks = 9100003;
 constexpr u32 kKitGroup = 9100011, kKitTier = 9100012, kKitItem = 9100013;
 constexpr u32 PartGroup(u32 kind) { return 9100201 + 10 * kind; }   // its tier and item follow
@@ -50,9 +53,11 @@ constexpr u32 kBodyGroup = 9100121, kBodyTier = 9100122, kBodyLinks = 9100123;
 constexpr u32 kTuneGroup = 9100131, kTuneTier = 9100132, kTuneLinks = 9100133;
 constexpr u32 kStanceGroup = 9100141, kSoundGroup = 9100151, kNoteGroup = 9100161;   // their tiers and items follow
 constexpr u32 kOnlineLinks = 1445451;   // CONNECT, with the links to public matches, multiplayer and friends
-constexpr u32 kCustomizeTitle = 1549450, kModsText = 995972, kPaintText = 1679558;   // the game's strings
+constexpr u32 kCustomizeTitle = 1549450, kOnlineTitle = 1679700, kModsText = 995972, kRevengeText = 1571263,
+              kPaintText = 1679558;   // the game's strings
 
 const char* const kToFirst = "TO_CUST";   // state machine tokens
+const char* const kToOnlineFirst = "TO_ROLLOUT";
 const char* const kToKits = "TO_KIT";
 const char* const kToSculpt = "TO_SCULPT";
 const char* const kToBody = "TO_BODY";
@@ -70,12 +75,13 @@ std::string AndAdapter(const char* name, const char* a, const char* b)
                "\"AND\"}}],\"Name\":\"%s\"}", a, b, name);
 }
 
-// A link to another page: its token and text. It has an item in the tier and (except MODS) an adapter that says
-// whether the car has any. The plugin reports a list with nothing to pick as empty.
+// A link to another page. It has an item in the tier, and if its page is a list, an adapter that says whether the car
+// has any. The plugin reports a list with nothing to pick as empty.
 struct Link {
     const char* token;
     u32 name, text;             // text: says why it's locked, 0 if it never is
     std::string item, count;    // count: the length of the page's list
+    std::string isNew = "Signals.False";   // whether it gets the NEW mark
     std::string Has() const { return "Has" + item; }
     std::string Active() const { return count.empty() ? "" : "Widget.EZTier." + Has(); }
 };
@@ -85,12 +91,31 @@ struct LinkPage {
     u32 group, tier, links, title;
     const char* token;
     std::vector<Link> list;
+
+    // The game's page only has room for 8 sources, so links next to each other that are always there share one.
+    struct Source {
+        size_t first, count;
+    };
+    std::vector<Source> Sources() const
+    {
+        std::vector<Source> out;
+        for (size_t k = 0; k < list.size(); ++k)
+            if (k && list[k].count.empty() && list[k - 1].count.empty())
+                ++out.back().count;
+            else
+                out.push_back({k, 1});
+        return out;
+    }
 };
 
 // the first page (MODS, BODYKIT, the first kinds of parts, BODY PARTS, TUNING, PAINT) and the pages behind it
-std::array<LinkPage, 3> LinkPages(const CustomizeTexts& texts)
+std::array<LinkPage, 3> LinkPages(const CustomizeTexts& texts, bool online)
 {
-    std::vector<Link> first = {{"TO_MOD", kModsText, 0, "ModsItem", ""}, {kToKits, texts.bodykit, texts.locked, "KitItem", KIT_COUNT_PROPERTY}};
+    std::vector<Link> first = {{"TO_MOD", kModsText, 0, "ModsItem", "", "Progression.AreAnyModClassesNew"}};
+    if (online)
+        first = {{"TO_MODS", kModsText, 0, "ModsItem", "", "Progression.NewModsOnline"},
+                 {"TO_REVENGE", kRevengeText, 0, "RevengeItem", "", "Progression.NewSweetRevengesOnline"}};
+    first.push_back({kToKits, texts.bodykit, texts.locked, "KitItem", KIT_COUNT_PROPERTY});
     std::vector<Link> body;
     for (u32 k = 0; k < kPartKindCount; ++k)
         (k < kFirstPageKinds ? first : body).push_back({kPartKinds[k].token, texts.part[k], texts.locked, Fmt("Part%uItem", k), kPartKinds[k].count});
@@ -99,8 +124,10 @@ std::array<LinkPage, 3> LinkPages(const CustomizeTexts& texts)
     const std::vector<Link> tune = {{kToStance, texts.stance, texts.locked, "StanceItem", STANCE_COUNT_PROPERTY},
                                     {kToSound, texts.sound, texts.locked, "SoundItem", SOUND_COUNT_PROPERTY},
                                     {kToNote, texts.note, texts.locked, "NoteItem", NOTE_COUNT_PROPERTY}};
-    first.push_back({"TO_PAINT", kPaintText, texts.locked, "PaintItem", "NumAvailablePaints"});
-    return {{{kFirstGroup, kFirstTier, kFirstLinks, kCustomizeTitle, kToFirst, first},
+    first.push_back(online ? Link{"TO_PAINT", kPaintText, 0, "PaintItem", "", "Progression.NewPaintsOnline"}
+                           : Link{"TO_PAINT", kPaintText, texts.locked, "PaintItem", "NumAvailablePaints"});
+    return {{online ? LinkPage{kOnlineFirstGroup, kOnlineFirstTier, kOnlineFirstLinks, kOnlineTitle, kToOnlineFirst, first}
+                    : LinkPage{kFirstGroup, kFirstTier, kFirstLinks, kCustomizeTitle, kToFirst, first},
              {kBodyGroup, kBodyTier, kBodyLinks, texts.body, kToBody, body},
              {kTuneGroup, kTuneTier, kTuneLinks, texts.tune, kToTune, tune}}};
 }
@@ -108,19 +135,18 @@ std::array<LinkPage, 3> LinkPages(const CustomizeTexts& texts)
 std::string LinkTierJson(const LinkPage& page)
 {
     const std::vector<Link>& links = page.list;
+    const auto sources = page.Sources();
     std::string s = "{\"Adapters\":[" +
-                    AndAdapter("FreedriveNoChase", "Mode.IsFreedriveEvent", "Players.LocalPlayer.IsInChaseOrCooldown(NOT)") + "," +
-                    AndAdapter("OfflineNoChase", "Widget.EZTier.FreedriveNoChase", "Net.IsInOnlineGame(NOT)");
+                    AndAdapter("FreedriveNoChase", "Mode.IsFreedriveEvent", "Players.LocalPlayer.IsInChaseOrCooldown(NOT)");
     for (const Link& l : links)
         if (!l.count.empty())
             s += "," + AndAdapter(l.Has().c_str(), "Signals.True", Fmt("Rollouts.%s(GTEQ:1)", l.count.c_str()).c_str());
-    for (size_t k = 0; k < links.size(); ++k)   // one link each. The length counts from the start of the source,
-                                                // including the offset
+    for (const auto& [k, count] : sources)   // the length counts from the start of the source, including the offset
         s += Fmt(",{\"BindingSplices\":[{\"dataSources\":[{\"length\":\"%zu\",\"source\":\"Widget.EZLinkItems.Ids\"}],%s"
-                 "\"respectLength\":true}],\"Name\":\"%s\"}", k + 1, k ? Fmt("\"offset\":%zu,", k).c_str() : "", links[k].item.c_str());
+                 "\"respectLength\":true}],\"Name\":\"%s\"}", k + count, k ? Fmt("\"offset\":%zu,", k).c_str() : "", links[k].item.c_str());
     s += Fmt("],\"HsmTransitionName\":\"%s\",\"LayoutLayer\":\"MIDGROUND\",\"ModalMode\":\"E_NON_MODAL\",\"Name\":\"EZTier\","
              "\"Sources\":[", page.token);
-    for (size_t k = 0; k < links.size(); ++k)
+    for (const auto& [k, count] : sources)
         s += Fmt("%s{\"ActiveBinding\":\"%s\",\"ChangesLength\":false,\"LengthBinding\":\"Widget.EZTier.%s._length\",\"Path\":"
                  "\"Widget.EZTier.%s\",\"Type\":\"LINKITEM\"}", k ? "," : "",
                  links[k].Active().c_str(), links[k].item.c_str(), links[k].item.c_str());
@@ -132,19 +158,21 @@ std::string LinksJson(const std::vector<Link>& links)
     std::string s =
         "{\"Adapters\":[{\"BindingSplices\":[{\"dataSources\":[{\"length\":\"Widget.EZLinkItems.Entries._length\",\"source\":"
         "\"Signals.GetIntValue\"}],\"respectLength\":true}],\"Name\":\"Ids\"}," +
-        AndAdapter("Blocked", "Signals.True", "Widget.EZTier.OfflineNoChase(NOT)");
-    auto perItem = [&](const char* name, const char* mods, const char* rest) {   // MODS is the only one that never gets
-                                                                                 // locked
+        AndAdapter("Blocked", "Signals.True", "Widget.EZTier.FreedriveNoChase(NOT)");
+    const auto perItem = [&](const char* name, const auto& source) {
         s += ",{\"BindingSplices\":[";
         for (size_t k = 0; k < links.size(); ++k)
             s += Fmt("%s{\"dataSources\":[{\"length\":\"1\",\"source\":\"%s\"}],\"respectLength\":true}", k ? "," : "",
-                     links[k].text ? rest : mods);
+                     std::string(source(links[k])).c_str());
         s += Fmt("],\"Name\":\"%s\"}", name);
     };
-    perItem("Locked", "Signals.False", "Widget.EZLinkItems.Blocked");
-    perItem("New", "Progression.AreAnyModClassesNew", "Signals.False");
-    s += ",{\"BindingSplices\":[{\"dataSources\":[{\"source\":\"Widget.EZLinkItems.Entries[2].Description\"}]}],\"Name\":"
-         "\"LockedReason\"}],\"Entries\":[";
+    perItem("Locked", [](const Link& l) { return l.text ? "Widget.EZLinkItems.Blocked" : "Signals.False"; });
+    perItem("New", [](const Link& l) { return l.isNew; });
+    size_t reason = 0;   // any link that can get locked has it
+    while (reason + 1 < links.size() && !links[reason].text)
+        ++reason;
+    s += Fmt(",{\"BindingSplices\":[{\"dataSources\":[{\"source\":\"Widget.EZLinkItems.Entries[%zu].Description\"}]}],\"Name\":"
+             "\"LockedReason\"}],\"Entries\":[", reason + 1);
     for (size_t k = 0; k < links.size(); ++k)
         s += Fmt("%s{%s\"Name\":%u,\"SpeechCommand\":\"Invalid\",\"Token\":\"%s\"}", k ? "," : "",
                  links[k].text ? Fmt("\"Description\":%u,", links[k].text).c_str() : "", links[k].name, links[k].token);
@@ -363,23 +391,62 @@ bool LockPublicLink(ScreenData& d, Bundle& screen, u32 why)
     return true;
 }
 
-// Copies the paint page's item type and binds it to another list. Picking one that has Autosculpt takes you to that
-// page.
-u32 NewItem(ScreenData& d, u32 like, u32 id, u32 properties, const ListPage& page)
+const char* const kPaintPicture = "\"Name\":\t\"Image\",\n\t\t\t\"Path\":\t\"Widget.PAINTITEM.Paint[#].Image\"";
+
+// Free roam's paint item. The one online also deals with what you've unlocked, so the new lists don't use that.
+struct PaintItem {
+    std::vector<std::pair<std::string, std::string>> properties;   // names and paths
+    std::string enabled, speech, text;                             // text: its JSON
+    std::vector<std::string> picks, highlights;                    // the strings of its callbacks
+
+    // where to add to its JSON: after the one thing that picking a paint does, and where its properties start
+    size_t CallbacksEnd() const
+    {
+        const size_t at = text.find("\"Callbacks\""), end = at == std::string::npos ? at : text.find('}', at);
+        return end == std::string::npos || text.find("SelectPaintPackFromEasyDrive", at) > end ? std::string::npos : end + 1;
+    }
+    size_t PropertiesStart() const
+    {
+        const size_t at = text.find("\"ExposedProperties\""), start = at == std::string::npos ? at : text.find('[', at);
+        return start == std::string::npos ? start : start + 1;
+    }
+    bool Load(const Bundle& freeRoam)   // false if it isn't laid out like the game's
+    {
+        const Resource *main = freeRoam.Find(ScreenRes(kFreeRoamScreen)), *json = freeRoam.Find(JsonId("PAINTITEM", kPaintItem));
+        if (!main || !json || !JsonText(*json, text))
+            return false;
+        const ScreenData d(*main);
+        const u32 item = d.Widget(kPaintGroup, kPaintItem), list = d.U32(item + kTypeProperties[0]),
+                  count = d.U32(item + kTypeCallbackCount) >> 16;
+        if (!item || d.Str(item + kWidgetName) != kPaintItems || !count || count > 16)
+            return false;
+        for (u32 k = 0; k < count; ++k)
+            properties.push_back({d.Str(list + kPropertySize * k + kPropertyName), d.Str(list + kPropertySize * k + kPropertyPath)});
+        enabled = d.Str(item + kTypeEnabled);
+        speech = d.Str(item + kTypeSpeech);
+        for (const u32 s : kCallbackStrings) {
+            picks.push_back(d.Str(d.U32(item + kTypeCallback) + s));
+            highlights.push_back(d.Str(d.U32(item + kTypeHighlight) + s));
+        }
+        return CallbacksEnd() != std::string::npos && PropertiesStart() != std::string::npos && text.find(kPaintPicture) != std::string::npos;
+    }
+};
+
+// Makes an item type for another list out of free roam's paint item. like is the screen's. Picking one that has
+// Autosculpt takes you to that page.
+u32 NewItem(ScreenData& d, u32 like, u32 id, const PaintItem& paint, const ListPage& page)
 {
     const u32 property0 = d.U32(like + kTypeProperties[0]);
-    const std::string enabled = d.Str(like + kTypeEnabled), speech = d.Str(like + kTypeSpeech);
     const u32 at = d.CopyWidget(like, kTypeSize, id);
     d.SetStr(at + kWidgetName, page.Items());
-    d.SetStr(at + kTypeEnabled, enabled);
-    d.SetStr(at + kTypeSpeech, speech);
+    d.SetStr(at + kTypeEnabled, paint.enabled);
+    d.SetStr(at + kTypeSpeech, paint.speech);
     std::vector<std::pair<std::string, std::string>> texts;
     if (page.sculpts)
         texts.push_back({kCanSculpt, PerItem(page.sculpts)});
-    for (u32 k = 0; k < properties; ++k) {
-        const u32 from = property0 + kPropertySize * k;
-        texts.push_back({d.Str(from + kPropertyName), page.With(d.Str(from + kPropertyPath))});
-        if (page.shares && texts.back().first == kPicture)   // slider rows don't have a picture
+    for (const auto& [name, path] : paint.properties) {
+        texts.push_back({name, page.With(path)});
+        if (page.shares && name == kPicture)   // slider rows don't have a picture
             texts.back() = {kShare, PerItem(page.shares)};
     }
     const u32 n = static_cast<u32>(texts.size()), list = d.Copies(property0, kPropertySize, n);
@@ -389,12 +456,10 @@ u32 NewItem(ScreenData& d, u32 like, u32 id, u32 properties, const ListPage& pag
     }
     for (u32 f : kTypeProperties)
         d.Set(at + f, list);
-    d.Set(at + kTypeCallbackCount, n << 16 | (d.U32(at + kTypeCallbackCount) & 0xFFFF));
+    d.Set(at + kTypeCallbackCount, n << 16 | (page.sculpts ? 2 : 1));
     for (u32 f : {kTypeCallback, kTypeHighlight}) {
         const u32 from = d.U32(like + f);
-        std::vector<std::string> strings;
-        for (u32 s : kCallbackStrings)
-            strings.push_back(d.Str(from + s));
+        const std::vector<std::string>& strings = f == kTypeCallback ? paint.picks : paint.highlights;
         const bool more = page.sculpts && f == kTypeCallback;
         const u32 c = d.Copies(from, kCallbackSize, more ? 2 : 1);
         for (size_t k = 0; k < strings.size(); ++k)
@@ -406,7 +471,6 @@ u32 NewItem(ScreenData& d, u32 like, u32 id, u32 properties, const ListPage& pag
             d.SetStr(second + kCallbackStrings[2], "ExitTierVia");
             d.Set(second + kCallbackArgument, 2);   // the argument is the text itself
             d.Set(second + kCallbackDoes, 0);       // moves the state machine to another state
-            d.Set(at + kTypeCallbackCount, (d.U32(at + kTypeCallbackCount) & 0xFFFF0000) | 2);
         }
         d.Set(at + f, c);
     }
@@ -429,6 +493,7 @@ constexpr u32 kRecordSize = 0x20, kStartSize = 0x10, kChildSize = 0x10, kTransit
 constexpr u32 kRecId = 0x04, kRecEntries = 0x08, kRecChildren = 0x0C, kRecParams = 0x10, kRecName = 0x18, kRecParamCount = 0x1C,
               kRecEntryCount = 0x1E, kRecChildCount = 0x1F;
 constexpr u32 kFreeRoamMenu = 0x1151B5, kAllMods = 0x19551E, kModTypes = 0x195520, kPaintPage = 0x21BC61;
+constexpr u32 kOnlineMenu = 0x160E86, kOnlineFirstPage = 0x19A158;   // the one for events only has locked links
 
 class StateData {
 public:
@@ -500,7 +565,7 @@ public:
         Set(at + kRecName, name);
         Set(at + kRecChildren, 0);
         out[at + kRecChildCount] = 0;
-        const u32 n = U8(at + kRecParamCount), params = Copy(U32(like + kRecParams), kParamSize * n);
+        const u32 n = U8(at + kRecParamCount), params = n ? Copy(U32(like + kRecParams), kParamSize * n) : 0;
         for (u32 k = 0; k < n; ++k) {
             const u32 p = params + kParamSize * k;
             Set(p + 8, Copy(U32(p + 8), 4 * RdU16(out, p + 14)));
@@ -579,7 +644,7 @@ private:
 
 struct Transition {
     std::string token;
-    u32 state;
+    u32 state;   // 0: leaves the state they're in, which then does what its parent has for the token
 };
 
 }  // namespace
@@ -601,6 +666,8 @@ bool LoadListPictures(ScreenData& d, Bundle& screen)
     const u32 widget = d.Widget(0, kPaintImages), source = widget ? d.U32(widget + kImageSources) : 0;
     Resource* json = screen.Find(JsonId("AvailablePaints", kPaintImages));
     std::string text;
+    if (source && d.Str(source + kImageIds) == "Rollouts." PICTURES_PROPERTY)
+        return true;   // it already does
     if (!source || d.U32(widget + kImageSourceCount) != 1 || d.Str(source + kImageIds) != ids || d.Str(source + kImageLength) != length ||
         !json || !JsonText(*json, text) || text.find(ids) == std::string::npos || text.find(length) == std::string::npos)
         return false;
@@ -612,55 +679,47 @@ bool LoadListPictures(ScreenData& d, Bundle& screen)
     return true;
 }
 
-bool AddCustomizePages(Bundle& screen, const CustomizeTexts& texts, std::string* why)
+bool AddCustomizePages(Bundle& screen, u32 number, const Bundle& freeRoam, const CustomizeTexts& texts, std::string* why)
 {
+    const bool online = number != kFreeRoamScreen;
     auto fail = [&](const char* what) {
         if (why)
-            *why = std::string("the free roam screen is laid out differently (") + what + ")";
+            *why = ScreenFile(number) + " is laid out differently (" + what + ")";
         return false;
     };
-    Resource* main = screen.Find(kScreenRes);
+    PaintItem paint;
+    if (!paint.Load(freeRoam))
+        return fail("paint item");
+    Resource* main = screen.Find(ScreenRes(number));
     if (!main || main->impOff + 16ull * main->impCount != main->Block(0).size())
         return fail("main resource");
     ScreenData d(*main);
-    const u32 page = d.Group(kPaintGroup), tier = d.Widget(kPaintGroup, kPaintTier), item = d.Widget(kPaintGroup, kPaintItem),
-              links = d.Widget(kModsGroup, kModsLinks);
+    const u32 paintGroup = online ? kOnlinePaintGroup : kPaintGroup;
+    const u32 page = d.Group(paintGroup), tier = d.Widget(paintGroup, kPaintTier),
+              item = d.Widget(paintGroup, online ? kOnlinePaintItem : kPaintItem), links = d.Widget(kModsGroup, kModsLinks);
     if (!page || !tier || !item || !links)
         return fail("paint page");
-    const u32 properties = RdU32(main->Block(0), item + 0x64) >> 16;
+    if (online && !d.Widget(kOnlineFirstGroup, kOnlineFirstLinks))
+        return fail("first page");
     for (u32 at : {page, tier, item, links, d.U32(tier + kTierSources[0]), d.U32(item + kTypeProperties[0]),
                    d.U32(item + kTypeCallback), d.U32(item + kTypeHighlight), d.U32(links + kLinks[0])})
         if (!d.IsInstance(at))
             return fail("page data");
-    if (d.Str(tier + kTierToken) != "TO_PAINT" || d.Str(item + kWidgetName) != "PAINTITEM" || !properties || properties > 16)
+    if (d.Str(tier + kTierToken) != "TO_PAINT" || d.Str(item + kWidgetName) != kPaintItems)
         return fail("page contents");
-    std::string tierText, itemText;
+    std::string tierText;
     const Resource* tierJson = screen.Find(JsonId("EZTier", kPaintTier));
-    const Resource* itemJson = screen.Find(JsonId("PAINTITEM", kPaintItem));
-    if (!tierJson || !itemJson || !JsonText(*tierJson, tierText) || !JsonText(*itemJson, itemText))
+    if (!tierJson || !JsonText(*tierJson, tierText))
         return fail("page texts");
     if (tierText.find("\"TO_PAINT\"") == std::string::npos || tierText.find(Fmt("%u", kPaintText)) == std::string::npos)
         return fail("paint page text");
-    // goes after the one thing that picking a paint does, and where the item's properties start
-    const auto callbacksEnd = [](const std::string& s) {
-        const size_t at = s.find("\"Callbacks\""), end = at == std::string::npos ? at : s.find('}', at);
-        return end == std::string::npos || s.find("SelectPaintPackFromEasyDrive", at) > end ? std::string::npos : end + 1;
-    };
-    const auto propertiesStart = [](const std::string& s) {
-        const size_t at = s.find("\"ExposedProperties\""), start = at == std::string::npos ? at : s.find('[', at);
-        return start == std::string::npos ? start : start + 1;
-    };
-    const std::string picture = "\"Name\":\t\"Image\",\n\t\t\t\"Path\":\t\"Widget.PAINTITEM.Paint[#].Image\"";
-    if (callbacksEnd(itemText) == std::string::npos || propertiesStart(itemText) == std::string::npos ||
-        itemText.find(picture) == std::string::npos)
-        return fail("paint item text");
     struct NewPage {
         u32 group, tier, item, title;
         const char* token;
         ListPage list;
     };
     std::vector<NewPage> pages = {{kKitGroup, kKitTier, kKitItem, texts.bodykits, kToKits, kKitList}};
-    std::set<u32> ours = {kFirstGroup, kKitGroup, kSculptGroup, kBodyGroup, kTuneGroup, kStanceGroup, kSoundGroup, kNoteGroup};
+    std::set<u32> ours = {online ? kOnlineFirstGroup : kFirstGroup, kKitGroup, kSculptGroup, kBodyGroup, kTuneGroup, kStanceGroup, kSoundGroup, kNoteGroup};
     for (u32 k = 0; k < kPartKindCount; ++k) {
         const PartKind& p = kPartKinds[k];
         pages.push_back({PartGroup(k), PartGroup(k) + 1, PartGroup(k) + 2, texts.parts[k], p.token, {p.count, p.data, p.sculpts}});
@@ -675,11 +734,13 @@ bool AddCustomizePages(Bundle& screen, const CustomizeTexts& texts, std::string*
     for (u32 g : d.Groups())
         if (!ours.count(d.U32(g + kGroupId)))
             groups.push_back(g);
-    const std::array<LinkPage, 3> linkPages = LinkPages(texts);
+    const std::array<LinkPage, 3> linkPages = LinkPages(texts, online);
     for (const LinkPage& p : linkPages) {
         std::vector<Source> sources;
-        for (const Link& l : p.list)
+        for (const auto& s : p.Sources()) {
+            const Link& l = p.list[s.first];
             sources.push_back({l.Active(), "Widget.EZTier." + l.item + "._length", "Widget.EZTier." + l.item, "LINKITEM", false});
+        }
         const u32 newTier = NewTier(d, tier, p.tier, p.token, p.title, sources), newLinks = NewLinks(d, links, p.links, p.list);
         groups.push_back(d.NewGroup(page, p.group, {newTier, newLinks}));
     }
@@ -687,11 +748,11 @@ bool AddCustomizePages(Bundle& screen, const CustomizeTexts& texts, std::string*
     for (const NewPage& p : pages) {
         const u32 newTier = NewTier(d, tier, p.tier, p.token, p.title,
                                     {{"", std::string("Rollouts.") + p.list.count, "Signals.GetIntValue", p.list.Items(), true}});
-        const u32 newItem = NewItem(d, item, p.item, properties, p.list);
+        const u32 newItem = NewItem(d, item, p.item, paint, p.list);
         groups.push_back(d.NewGroup(page, p.group, {newTier, newItem}));
     }
     d.SetGroups(groups);
-    if (!LockPublicLink(d, screen, texts.noPublic))
+    if (!online && !LockPublicLink(d, screen, texts.noPublic))
         Log("  public matches don't get locked in an addon car, because this menu isn't laid out like the game's");
     if (!LoadListPictures(d, screen))
         Log("  the lists in Customize Car won't have pictures, because this menu isn't laid out like the game's");
@@ -717,15 +778,15 @@ bool AddCustomizePages(Bundle& screen, const CustomizeTexts& texts, std::string*
         Replace(text, "\"TO_PAINT\"", std::string("\"") + p.token + "\"");
         Replace(text, Fmt("%u", kPaintText), Fmt("%u", p.title));
         json("EZTier", p.tier, text);
-        text = itemText;
+        PaintItem made = paint;
         if (p.list.shares)
-            Replace(text, picture, Fmt("\"Name\":\"%s\",\"Path\":\"%s\"", kShare, PerItem(p.list.shares).c_str()));
+            Replace(made.text, kPaintPicture, Fmt("\"Name\":\"%s\",\"Path\":\"%s\"", kShare, PerItem(p.list.shares).c_str()));
         if (p.list.sculpts) {
-            text.insert(propertiesStart(text), Fmt("{\"Name\":\"%s\",\"Path\":\"%s\"},", kCanSculpt, PerItem(p.list.sculpts).c_str()));
-            text.insert(callbacksEnd(text), Fmt(",{\"Argument\":\"%s\",\"ArgumentType\":\"String\",\"CallbackType\":\"HsmTransition\","
+            made.text.insert(made.PropertiesStart(), Fmt("{\"Name\":\"%s\",\"Path\":\"%s\"},", kCanSculpt, PerItem(p.list.sculpts).c_str()));
+            made.text.insert(made.CallbacksEnd(), Fmt(",{\"Argument\":\"%s\",\"ArgumentType\":\"String\",\"CallbackType\":\"HsmTransition\","
                                                 "\"EnabledProperty\":\"%s\",\"Name\":\"ExitTierVia\",\"NameType\":\"String\"}", kToSculpt, kCanSculpt));
         }
-        json(p.list.Items(), p.item, p.list.With(text));
+        json(p.list.Items(), p.item, p.list.With(made.text));
     }
     return std::all_of(std::begin(kSliderItems), std::end(kSliderItems), [&](const char* items) { return AddSliderRows(screen, items, why); });
 }
@@ -741,19 +802,21 @@ bool AddCustomizeStates(Bundle& gameModes, std::string* why)
     if (!r || r->type != kHsmType || r->impCount || r->Block(0).size() < 0x24)
         return fail("state machine");
     StateData d(r->Block(0));
-    if (d.Record(kTunePageState))
+    if (d.Record(kOnlineState))
         return true;   // there's already a copy of ours in it
     if (d.Record(kCustomizeState))
         return fail("pages of an older version");
     // Our records go after the game's. Copying the table somewhere else with more room would take 88 KB, and the game
     // doesn't have that much memory left for this file.
-    constexpr u32 kNewRecords = 9 + kPartKindCount;
+    constexpr u32 kNewRecords = 10 + kPartKindCount;
     const u32 count = d.U32(kHsmCount), state = d.U32(kHsmRecords) + kRecordSize * count;
     if (state > d.out.size() || !d.Insert(state, kNewRecords * kRecordSize))
         return fail("addresses");
-    const u32 menu = d.Record(kFreeRoamMenu), all = d.Record(kAllMods);
+    const u32 menu = d.Record(kFreeRoamMenu), all = d.Record(kAllMods), online = d.Record(kOnlineMenu);
     if (!menu || !all || !d.Record(kModClassState) || !d.Record(kModTypes) || !d.Record(kPaintPage))
         return fail("mod states");
+    if (!online || !d.Record(kOnlineFirstPage) || d.U8(online + kRecEntryCount) != 1 || !d.U8(d.U32(online + kRecEntries) + 9))
+        return fail("online menu");
     const u32 children = d.U32(all + kRecChildren), childCount = d.U8(all + kRecChildCount);
     std::map<u32, u32> child;   // state -> child entry
     for (u32 k = 0; k < childCount; ++k)
@@ -762,26 +825,31 @@ bool AddCustomizeStates(Bundle& gameModes, std::string* why)
         d.U8(all + kRecEntryCount) < 1 || RdU64(d.out, d.U32(all + kRecEntries)) != PackName("ENTER"))
         return fail("mod pages");
 
-    // Free roam's menu goes to the new state instead of the game's. The intro and events use the same menu, but those
-    // keep the game's state.
-    int moved = 0;
-    auto redirect = [&](u32 field) {
-        if (d.U32(field) == kAllMods) {
-            d.Set(field, kCustomizeState);
-            ++moved;
+    // makes a menu go to another state everywhere it went to this one
+    const auto redirect = [&](u32 record, u32 from, u32 to) {
+        int moved = 0;
+        const auto move = [&](u32 field) {
+            if (d.U32(field) == from) {
+                d.Set(field, to);
+                ++moved;
+            }
+        };
+        for (u32 k = 0; k < d.U8(record + kRecChildCount); ++k) {
+            const u32 c = d.U32(record + kRecChildren) + kChildSize * k;
+            move(c);
+            for (u32 t = 0; t < d.U32(c + 8); ++t) {
+                const u32 at = d.U32(c + 4) + kTransitionSize * t;
+                for (u32 s = 0; s < (d.U8(at + 16) == 1 ? d.U8(at + 17) : 0u); ++s)
+                    move(d.U32(at + 20) + kStartSize * s + 8);
+            }
         }
+        return moved >= 2;
     };
-    for (u32 k = 0; k < d.U8(menu + kRecChildCount); ++k) {
-        const u32 c = d.U32(menu + kRecChildren) + kChildSize * k;
-        redirect(c);
-        for (u32 t = 0; t < d.U32(c + 8); ++t) {
-            const u32 at = d.U32(c + 4) + kTransitionSize * t;
-            for (u32 s = 0; s < (d.U8(at + 16) == 1 ? d.U8(at + 17) : 0u); ++s)
-                redirect(d.U32(at + 20) + kStartSize * s + 8);
-        }
-    }
-    if (moved < 2)
+    // The intro and events use the same menu as free roam, but those keep the game's state.
+    if (!redirect(menu, kAllMods, kCustomizeState))
         return fail("free roam menu");
+    if (!redirect(online, kOnlineFirstPage, kOnlineState))
+        return fail("online menu");
 
     struct NewState {
         u32 id, group, name;
@@ -834,42 +902,69 @@ bool AddCustomizeStates(Bundle& gameModes, std::string* why)
             ours[added.size() - 1].more.push_back({p.token, p.id});
         }
     }
-    std::map<u32, u32> stateNames;
-    for (const Page& p : pages)
-        stateNames[p.state] = p.name;
-    const u32 table = d.Room(kChildSize * static_cast<u32>(pages.size()));
-    for (size_t k = 0; k < pages.size(); ++k) {
-        const Page& p = pages[k];
-        const u32 kept = p.like ? d.U32(p.like + 8) : 0, n = kept + static_cast<u32>(p.more.size());
-        const u32 transitions = d.Room(kTransitionSize * n);
-        for (u32 t = 0; t < n; ++t) {
-            const u32 at = transitions + kTransitionSize * t;
-            if (t < kept) {
-                const u32 from = d.U32(p.like + 4) + kTransitionSize * t;
-                std::copy(d.out.begin() + from, d.out.begin() + from + kTransitionSize, d.out.begin() + at);
-                const u32 starts = d.CopyStarts(d.U32(from + 20), d.U8(from + 17));
-                d.Set(at + 20, starts);
-                continue;
+    const auto setChildren = [&](u32 record, const std::vector<Page>& list) {
+        std::map<u32, u32> stateNames;
+        for (const Page& p : list)
+            stateNames[p.state] = p.name;
+        const u32 table = d.Room(kChildSize * static_cast<u32>(list.size()));
+        for (size_t k = 0; k < list.size(); ++k) {
+            const Page& p = list[k];
+            const u32 kept = p.like ? d.U32(p.like + 8) : 0, n = kept + static_cast<u32>(p.more.size());
+            const u32 transitions = d.Room(kTransitionSize * n);
+            for (u32 t = 0; t < n; ++t) {
+                const u32 at = transitions + kTransitionSize * t;
+                if (t < kept) {
+                    const u32 from = d.U32(p.like + 4) + kTransitionSize * t;
+                    std::copy(d.out.begin() + from, d.out.begin() + from + kTransitionSize, d.out.begin() + at);
+                    const u32 starts = d.CopyStarts(d.U32(from + 20), d.U8(from + 17));
+                    d.Set(at + 20, starts);
+                    continue;
+                }
+                const Transition& m = p.more[t - kept];
+                WrU64(d.out, at, PackName(m.state ? "EXITINVALID" : m.token));
+                WrU64(d.out, at + 8, PackName(m.token));
+                d.out[at + 16] = m.state ? 1 : 2;
+                if (!m.state)
+                    continue;
+                const u32 start = d.Room(kStartSize);
+                WrU64(d.out, start, PackName("ENTER"));
+                d.Set(start + 8, m.state);
+                d.Set(start + 12, stateNames[m.state]);
+                d.out[at + 17] = 1;
+                d.Set(at + 20, start);
             }
-            const Transition& m = p.more[t - kept];
-            const u32 start = d.Room(kStartSize);
-            WrU64(d.out, start, PackName("ENTER"));
-            d.Set(start + 8, m.state);
-            d.Set(start + 12, stateNames[m.state]);
-            WrU64(d.out, at, PackName("EXITINVALID"));
-            WrU64(d.out, at + 8, PackName(m.token));
-            d.out[at + 16] = 1;
-            d.out[at + 17] = 1;
-            d.Set(at + 20, start);
+            const u32 c = table + kChildSize * static_cast<u32>(k);
+            d.Set(c, p.state);
+            d.Set(c + 4, transitions);
+            d.Set(c + 8, n);
+            d.Set(c + 12, p.name);
         }
-        const u32 c = table + kChildSize * static_cast<u32>(k);
-        d.Set(c, p.state);
-        d.Set(c + 4, transitions);
-        d.Set(c + 8, n);
-        d.Set(c + 12, p.name);
-    }
-    d.Set(state + kRecChildren, table);
-    d.out[state + kRecChildCount] = static_cast<u8>(pages.size());
+        d.Set(record + kRecChildren, table);
+        d.out[record + kRecChildCount] = static_cast<u8>(list.size());
+    };
+    setChildren(state, pages);
+
+    // Online the same pages hang off the game's first page. They're all in one state, so its menu doesn't get more
+    // children than any of the game's (31).
+    std::vector<Page> onlinePages(pages.begin() + 3, pages.end());
+    for (Page& p : onlinePages)
+        p.more.erase(std::remove_if(p.more.begin(), p.more.end(), [](const Transition& t) {
+            return t.token == kToFirst || t.state == kModClassState || t.state == kPaintPage;
+        }), p.more.end());
+    Page& firstPage = onlinePages.front();
+    firstPage.state = kOnlineFirstPage;
+    firstPage.name = d.U32(d.Record(kOnlineFirstPage) + kRecName);
+    for (const char* token : {"TO_BASE", "TO_MODS", "TO_REVENGE", "TO_PAINT"})
+        firstPage.more.push_back({token, 0});
+    for (size_t k = 1; k < onlinePages.size(); ++k)
+        onlinePages[k].more.push_back({kToOnlineFirst, kOnlineFirstPage});
+    const u32 onlineState = state + kRecordSize * (kNewRecords - 1);
+    d.CopyRecord(onlineState, online, kOnlineState, d.Text("Run Child - Add-on Cars - Customize Online"));
+    const u32 entry = d.U32(onlineState + kRecEntries), start = d.U32(entry + 12);
+    d.out[entry + 9] = 1;
+    d.Set(start + 8, kOnlineFirstPage);
+    d.Set(start + 12, firstPage.name);
+    setChildren(onlineState, onlinePages);
     d.Set(kHsmCount, count + kNewRecords);
     while (d.out.size() % 16)
         d.out.push_back(0);

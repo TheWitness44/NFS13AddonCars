@@ -9,6 +9,7 @@
 #include "bundle.hpp"
 #include "callouts.hpp"
 #include "convertedcar.hpp"
+#include "custmenu.hpp"
 #include "inductionsound.hpp"
 #include "langtable.hpp"
 #include "paintpacks.hpp"
@@ -129,8 +130,8 @@ public:
                     std::string* err);
     // sets the world file that new jack spots go into, and how many spots the game has room for in total
     void SetWorld(const fs::path& triggers, int spotLimit) { worldFile_ = triggers; spotLimit_ = spotLimit; }
-    // sets the free roam screen and the menu's states, which get the Bodykit and Paint pages
-    void SetMenu(const fs::path& screen, const fs::path& states) { menuScreen_ = screen; menuStates_ = states; }
+    // sets kCustomizeScreens and the menu's states, which get Customize Car's pages
+    void SetMenu(const std::array<fs::path, kCustomizeScreens.size()>& screens, const fs::path& states) { menuScreens_ = screens; menuStates_ = states; }
     // sets the police radio's speech file, so cars get callouts for their manufacturer
     void SetSpeech(const fs::path& speech);
     // Loads the textures every car shares, because rims from other cars bring theirs. Call it before any car, with
@@ -238,7 +239,8 @@ private:
         u32 id = 0;
         Bytes rgba;
     };
-    fs::path menuScreen_, menuStates_;
+    std::array<fs::path, kCustomizeScreens.size()> menuScreens_;
+    fs::path menuStates_;
     std::map<std::string, u32> menuTexts_;
     std::map<std::string, MenuPicture> menuImages_;
     std::vector<PaintGroup> paintGroups_;

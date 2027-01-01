@@ -2,6 +2,9 @@
 
 Everything before 2.0.0 is a test build. 2.0.0 will be the first public release.
 
+## 1.28.0 (2027-01-01)
+- You can customize your car online now. BODYKIT, SPOILER, HOOD, RIMS, BODY PARTS and TUNING are in the online Customize Car menu too, and everybody with the mod sees and hears what you change. They're locked during events and pursuits.
+
 ## 1.27.0 (2027-01-01)
 - You can see and hear each other's builds online: rims, parts, bodykits, paint, tuning, engine sounds and Autosculpt. Everybody who should see them needs the mod.
 - Your car doesn't go back to stock anymore when you go online.

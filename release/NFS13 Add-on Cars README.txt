@@ -54,8 +54,8 @@ You can't join public matches in an addon car. You can use them with friends, as
 mod and the same car with the same folder name.
 
 Everybody with this mod can see and hear each other's builds: rims, parts, bodykits, paint, tuning and engine sounds, on
-addon and vanilla cars. People without it see your car as stock. You can't change your build while you're online, except
-for the paint, so do that before you join.
+addon and vanilla cars. People without it see your car as stock. You can change your build while you're online, just not
+during an event or a pursuit. Paint always works.
 
 If two of you have the same car with the same bodykit, you'll see both with the same Autosculpt shape, which is yours if
 you're one of them.

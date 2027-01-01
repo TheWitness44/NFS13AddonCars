@@ -196,10 +196,10 @@ u32 OwnCar(u8* rollouts)
     return rollouts && Player(&k) ? Field<u32>(rollouts, kChosenCar + kChosenSize * k) : 0;
 }
 
-// same, but 0 if it has nothing to customize or you're online
+// same, but 0 if it has nothing to customize
 u32 ChosenCar(u8* rollouts)
 {
-    const u32 car = Online() ? 0 : OwnCar(rollouts);
+    const u32 car = OwnCar(rollouts);
     return g_cfg.cars.count(car) ? car : 0;
 }
 
@@ -936,7 +936,7 @@ char __fastcall FirstCarHook(u8* profile, void*, u32 car, u32 livery, const void
 
 void FinishFirstCar()
 {
-    u8* player = g_firstPaint || g_firstKit ? Player() : nullptr;
+    u8* player = (g_firstPaint || g_firstKit) && !Online() ? Player() : nullptr;   // UpdateDrivers does it online
     const int vehicle = player ? Field<int>(player, kProfileVehicle) : -1;
     const u32 car = player ? ChosenCar(Rollouts()) : 0;
     if (!car || !IsLoaded(vehicle))
@@ -974,8 +974,6 @@ char __fastcall SpotsHook(u8* spots, void*)
 {
     if (!g_partsKnown)
         ShowParts();
-    if (g_saveDue && static_cast<int>(GetTickCount() - g_saveDue) >= 0)
-        SaveLooks();
     FinishFirstCar();
     if (KitLoads())
         return 0;
@@ -1016,14 +1014,8 @@ bool IsSlider(u8* rollouts, u32 car, u32 id)
 u32 __fastcall SelectPackHook(u8* rollouts, void*, u32 id)
 {
     const u32 car = ChosenCar(rollouts);
-    if (!car) {
-        const u32 own = OwnCar(rollouts);
-        if (g_cfg.cars.count(own) && PackById(Paints(rollouts, own), id)) {   // the game's menu for online
-            g_looks[own].paint = id;
-            SaveLooks();
-        }
+    if (!car)
         return g_selectPack(rollouts, nullptr, id);
-    }
     if (IsSlider(rollouts, car, id))
         return 0;   // DriveHook handles it
     if (const Pack* sound = PackById(FindGroup(rollouts, kSoundMenu), id)) {
@@ -1040,8 +1032,9 @@ u32 __fastcall SelectPackHook(u8* rollouts, void*, u32 id)
     const u32 kind = PartKindOf(rollouts, car, id);
     if (!kit && kind == kPartKindCount && !PackById(paints, id))
         return g_selectPack(rollouts, nullptr, id);
-    if (InPursuit())
-        return 0;   // the menu locks these pages, but one that was already open just does nothing
+    // the menu locks these pages, but one that was already open just does nothing. Online the game never locks paints
+    if (InPursuit() && (kit || kind < kPartKindCount || !Online()))
+        return 0;
     if (kit || kind < kPartKindCount)
         g_sculptPage = kit ? 0 : kind + 1;
     Look& look = g_looks[car];
@@ -1540,7 +1533,8 @@ void UpdateDrivers()
     u8 *rollouts = Rollouts(), *session = Session();
     const u32 own = OwnNumber(), ownCar = OwnCar(rollouts);
     const CarBuild mine = BuildOf(ownCar);
-    SetLobbyBuild(g_cfg.cars.count(ownCar) ? BuildText(mine) : "");
+    if (!g_saveDue)   // not on every step of a slider
+        SetLobbyBuild(g_cfg.cars.count(ownCar) ? BuildText(mine) : "");
     LogLobby();
     if (!g_online)
         for (u32 k = 0; k < kMostVehicles; ++k)
@@ -1601,6 +1595,8 @@ void UpdateDrivers()
 // runs every frame that has cars
 char __fastcall CarsHook(u8** cars, void*, int player)
 {
+    if (g_saveDue && static_cast<int>(GetTickCount() - g_saveDue) >= 0)
+        SaveLooks();
     UpdateDrivers();
     g_chased = !g_online && (g_chased || InPursuit());
     WatchLobby();

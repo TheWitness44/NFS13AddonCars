@@ -1977,24 +1977,34 @@ bool AddonBuild::SaveMenu(const fs::path& outRoot, std::vector<std::string>* wri
     texts.sound = name("engine sound");
     texts.note = name("exhaust note");
     texts.locked = MenuText("You can't change bodykits, parts or paint during an event or a pursuit.");
-    texts.noPublic = MenuText("You can't join public matches in an addon car, because other players don't have it. Switch to a vanilla car first.");
-    Bundle screen, states;
-    std::string why;
-    if (!screen.Load(menuScreen_, &why) || !states.Load(menuStates_, &why) || !AddCustomizePages(screen, texts, &why) ||
-        !AddCustomizeStates(states, &why)) {
-        Log("  no BODYKIT, parts and PAINT in Customize Car: %s", why.c_str());
-        return true;
-    }
+    texts.noPublic = MenuText("Switch to a vanilla car before joining pubs.");
     std::error_code ec;
-    for (const auto& [bundle, rel] : {std::pair<Bundle*, const char*>{&screen, kCustomizeScreen}, {&states, kGameModes}}) {
+    const auto save = [&](const Bundle& bundle, const std::string& rel) {
         fs::create_directories((outRoot / rel).parent_path(), ec);
-        if (!bundle->Save(outRoot / rel)) {
+        if (!bundle.Save(outRoot / rel)) {
             if (err)
-                *err = std::string("cannot write ") + rel;
+                *err = "cannot write " + rel;
             return false;
         }
         if (written)
             written->push_back(rel);
+        return true;
+    };
+    Bundle freeRoam, states;
+    std::string why;
+    if (!freeRoam.Load(menuScreens_[0], &why) || !states.Load(menuStates_, &why) ||
+        !AddCustomizePages(freeRoam, kFreeRoamScreen, freeRoam, texts, &why) || !AddCustomizeStates(states, &why)) {
+        Log("  no BODYKIT, parts and PAINT in Customize Car: %s", why.c_str());
+        return true;
+    }
+    if (!save(freeRoam, ScreenFile(kFreeRoamScreen)) || !save(states, kGameModes))
+        return false;
+    for (size_t k = 1; k < kCustomizeScreens.size(); ++k) {
+        Bundle screen;
+        if (!screen.Load(menuScreens_[k], &why) || !AddCustomizePages(screen, kCustomizeScreens[k], freeRoam, texts, &why))
+            Log("  no BODYKIT and parts in this online menu: %s", why.c_str());
+        else if (!save(screen, ScreenFile(kCustomizeScreens[k])))
+            return false;
     }
     return true;
 }
@@ -2107,7 +2117,7 @@ bool AddonBuild::WriteShared(const fs::path& outRoot, std::vector<std::string>* 
     for (const auto& [key, p] : menuImages_)
         if (!picture(p.id, p.rgba, kThumbW, kThumbH))
             return false;
-    if (!menuScreen_.empty() && !paintGroups_.empty() && !SaveMenu(outRoot, written, err))
+    if (!menuStates_.empty() && !paintGroups_.empty() && !SaveMenu(outRoot, written, err))
         return false;
     for (size_t k = 0; k < lang_.size(); ++k) {
         langBundles_[k].res[0].SetBlock(0, lang_[k].Build());

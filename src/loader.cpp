@@ -16,7 +16,7 @@
 
 constexpr u32 kSoundDonor = 122773;   // the SLS AMG, which we use for everything else in a sound folder's car
 
-const char* kAddonCarsVersion = "1.27.0";
+const char* kAddonCarsVersion = "1.28.0";
 // The last version that changed what's in a converted car. Updates keep any car converted since then. tests\format
 // fails when this has to go up.
 constexpr const char* kCarsSince = "1.22.1";
@@ -344,8 +344,10 @@ u32 ParseNum(const std::string& s)
 
 std::vector<std::string> SharedFiles()
 {
-    std::vector<std::string> v = {AddonBuild::kVehicleList, AddonBuild::kGameplay, AddonBuild::kTextures, WorldSpots::kTriggers, kCustomizeScreen,
-                                  kGameModes, Callouts::kSpeech};
+    std::vector<std::string> v = {AddonBuild::kVehicleList, AddonBuild::kGameplay, AddonBuild::kTextures, WorldSpots::kTriggers, kGameModes,
+                                  Callouts::kSpeech};
+    for (const u32 screen : kCustomizeScreens)
+        v.push_back(ScreenFile(screen));
     for (int k = 1; k <= 14; ++k)
         v.push_back(AddonBuild::LanguageFile(k));
     return v;
@@ -616,9 +618,10 @@ LoaderResult RunAddons(const LoaderOptions& opt)
                 }
             }
         }
-        // This screen is from NFS13 Car Performance Mods, but that plugin is gone or turned off, so its classes
+        // These screens are from NFS13 Car Performance Mods, but that plugin is gone or turned off, so its classes
         // wouldn't do anything.
-        if (rel == kCustomizeScreen && base != opt.game / rel && !HavePerformanceMods(opt.game) && HasModClasses(base)) {
+        const bool screen = std::any_of(kCustomizeScreens.begin(), kCustomizeScreens.end(), [&](u32 k) { return rel == ScreenFile(k); });
+        if (screen && base != opt.game / rel && !HavePerformanceMods(opt.game) && HasModClasses(base)) {
             Log("  %s: NFS13 Car Performance Mods left this here but it's off, so the game's version gets used", rel.c_str());
             base = opt.game / rel;
         }
@@ -783,7 +786,10 @@ LoaderResult RunAddons(const LoaderOptions& opt)
         result.problems.emplace("All addon cars", "the game's files can't be read: " + err);
         return result;
     }
-    build.SetMenu(bases[kCustomizeScreen], bases[kGameModes]);
+    std::array<fs::path, kCustomizeScreens.size()> screens;
+    for (size_t k = 0; k < screens.size(); ++k)
+        screens[k] = bases[ScreenFile(kCustomizeScreens[k])];
+    build.SetMenu(screens, bases[kGameModes]);
     build.SetWorld(bases[WorldSpots::kTriggers], opt.spots);
     build.SetSpeech(bases[Callouts::kSpeech]);
     std::vector<RimSource> rims;

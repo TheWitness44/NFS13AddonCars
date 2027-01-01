@@ -9,6 +9,8 @@ FIRST = ["Spoilers", "Hoods", "Rims"]       # same order as the plugin. Rims com
 BODY = ["Front Bumpers", "Rear Bumpers", "Skirts", "Roofs", "Roof Scoops", "Trunks", "Mirrors", "Exhausts"]
 KINDS = FIRST + BODY
 FIRST_PAGE, BODY_PAGE, TUNE_PAGE, SCULPT_PAGE = 9100022, 9100042, 9100043, 9100041
+OURS, ONLINE, ONLINE_MENU, ONLINE_FIRST = 9100021, 9100047, 0x160E86, 0x19A158   # states with the pages in them, and the game's
+SCREENS = 371621, 371720, 371725, 1019407, 1019814     # free roam, then online
 MODEL, MARK = 0x51, 0x1A
 assert not os.path.exists(os.path.join(W, "all")), "the work folder is not empty"
 
@@ -70,12 +72,12 @@ def name12(v):
     return s.strip()
 
 
-def pages(out):
-    """state -> {name of the way out: the state it leads to}, for every state that has a record"""
+def pages(out, inside):
+    """state -> {name of the way out: the state it leads to, None for leaving}, for the states inside one"""
     b = load(out + r"\GAMELOGIC\GAMEMODES.BNDL")[0x01000000000EF1E8][1]
     at, n = struct.unpack_from("<2I", b, 12)
     records = {struct.unpack_from("<I", b, at + 32 * k + 4)[0]: at + 32 * k for k in range(n)}
-    root = records[9100021]
+    root = records[inside]
     ways, = struct.unpack_from("<I", b, root + 12)
     found = {}
     for i in range(b[root + 31]):
@@ -83,30 +85,31 @@ def pages(out):
         assert state in records, "state %d has no record" % state
         found[state] = {}
         for j in range(count):
-            target, = struct.unpack_from("<I", b, to + 24 * j + 20)
-            found[state][name12(struct.unpack_from("<Q", b, to + 24 * j + 8)[0])] = struct.unpack_from("<I", b, target + 8)[0]
+            kind, target = b[to + 24 * j + 16], struct.unpack_from("<I", b, to + 24 * j + 20)[0]
+            found[state][name12(struct.unpack_from("<Q", b, to + 24 * j + 8)[0])] = struct.unpack_from("<I", b, target + 8)[0] if kind == 1 else None
     return found
 
 
-def check_pictures(out):
+def check_pictures(out, screen):
     """the widget that loads the lists' pictures asks the plugin for them, in both of its forms"""
-    f = load(out + r"\UI\SCREENS2\371621.BNDL")
-    data, text = f[0x010000000005ABA5][1], f[zlib.crc32(b"availablepaints_1679550.json")][1]
+    f = load(out + r"\UI\SCREENS2\%d.BNDL" % screen)
+    data, text = f[0x0100000000000000 | screen][1], f[zlib.crc32(b"availablepaints_1679550.json")][1]
     for name in (b"Rollouts.ListPictures", b"Rollouts.NumListPictures"):
         assert name + b"\0" in data and b'"%s"' % name in text, "the lists won't have pictures"
 
 
-def links(out):
-    """the names each page of links asks for"""
-    f = load(out + r"\UI\SCREENS2\371621.BNDL")
-    b = f[0x010000000005ABA5][1]
+def links(out, screen):
+    """the names each page of links asks for, and the groups the screen has"""
+    f = load(out + r"\UI\SCREENS2\%d.BNDL" % screen)
+    b = f[0x0100000000000000 | screen][1]
     groups, n = struct.unpack_from("<2I", b, 0x1C)
-    found = {}
+    found, every = {}, set()
     for k in range(n):
         g, = struct.unpack_from("<I", b, groups + 4 * k)
         number, = struct.unpack_from("<I", b, g + 0x14)
         widgets, = struct.unpack_from("<I", b, g + 0x1C)
-        if number not in (9100001, 9100121, 9100131):
+        every.add(number)
+        if number not in (9100001, 1679696, 9100121, 9100131):
             continue
         for j in range(b[g + 0x21]):
             w, = struct.unpack_from("<I", b, widgets + 4 * j)
@@ -117,7 +120,14 @@ def links(out):
             assert len(page.get("Sources") or []) <= 8 and len(page.get("Adapters") or []) <= 20, "too much for the game's page"
             if page.get("Entries"):
                 found[number] = [e["Token"] for e in page["Entries"]]
-    return found
+                at, count = struct.unpack_from("<2I", b, w + 0x44)
+                strings = [struct.unpack_from("<2I", b, at + 32 * i + 12) for i in range(count)]
+                assert [b[at + 32 * i + 12 + o:at + 32 * i + 11 + o + size].decode() for i, (o, size) in enumerate(strings)] == found[number], "a page's two forms differ"
+            elif number == 1679696:   # all the links have to be in one of its items
+                items = [a["BindingSplices"][0] for a in page["Adapters"] if a["Name"].endswith("Item") and not a["Name"].startswith("Has")]
+                shown = [i for s in items for i in range(s.get("offset", 0), int(s["dataSources"][0]["length"]))]
+    assert screen == SCREENS[0] or shown == list(range(len(found[1679696]))), "links without an item"
+    return found, every
 
 
 def choices(out):
@@ -166,18 +176,36 @@ def case(name, parts, *flags):
             if marks[m] != want.get(m, 0):
                 bad.append("%s %s marked %d, not %d" % (kind, hexed(m), marks[m], want.get(m, 0)))
     # every link has to lead to a page, every page back to where you opened it, and Autosculpt back to all of them
-    ways, asked = pages(out), links(out)
-    check_pictures(out)
-    first, body, tuning = asked[9100001], asked[9100121], asked[9100131]
+    for screen in SCREENS:
+        check_pictures(out, screen)
+        online = screen != SCREENS[0]
+        bad += check_ways(pages(out, ONLINE if online else OURS), *links(out, screen), *((ONLINE_FIRST, "TO_ROLLOUT", 1679696) if online else (FIRST_PAGE, "TO_CUST", 9100001)))
+    menu = pages(out, ONLINE_MENU)
+    if ONLINE_FIRST in menu or menu[ONLINE]["TO_MODS"] not in menu or menu[0x160E88]["TO_ROLLOUT"] != ONLINE or len(menu) > 31:
+        bad.append("the online menu doesn't lead to the pages")
+    return name, bad, log
+
+
+def check_ways(ways, asked, groups, first_page, home, first_group):
+    """what's wrong with the way from page to page"""
+    bad = []
+    first, body, tuning = asked[first_group], asked[9100121], asked[9100131]
+    missing = {9100121, 9100131, 9100011, 9100111, 9100141, 9100151, 9100161} - groups
+    if missing:
+        bad.append("no page for %s" % missing)
     if len(body) != len(BODY):
         bad.append("the BODY PARTS page has %d links" % len(body))
     for token, page in (("TO_BODY", BODY_PAGE), ("TO_TUNE", TUNE_PAGE)):
-        if ways[FIRST_PAGE].get(token) != page or ways[page].get("TO_CUST") != FIRST_PAGE:
+        if ways[first_page].get(token) != page or ways[page].get(home) != first_page:
             bad.append("the way of %s" % token)
     if sorted(tuning) != ["TO_NOTE", "TO_SOUND", "TO_STANCE"]:
         bad.append("the TUNING page has %s" % tuning)
-    for page, back, tokens in ((FIRST_PAGE, "TO_CUST", first), (BODY_PAGE, "TO_BODY", body), (TUNE_PAGE, "TO_TUNE", tuning)):
+    for page, back, tokens in ((first_page, home, first), (BODY_PAGE, "TO_BODY", body), (TUNE_PAGE, "TO_TUNE", tuning)):
         for t in tokens:
+            if t in ("TO_MODS", "TO_REVENGE", "TO_PAINT") and home == "TO_ROLLOUT":   # the game's, outside of ours
+                if ways[page].get(t, 0) is not None:
+                    bad.append("%s doesn't leave" % t)
+                continue
             to = ways[page].get(t)
             if to is None or to not in ways:
                 bad.append("%s leads nowhere" % t)
@@ -185,7 +213,7 @@ def case(name, parts, *flags):
                 sculpts = page == TUNE_PAGE or (ways[to].get("TO_SCULPT") == SCULPT_PAGE and ways[SCULPT_PAGE].get(t) == to)
                 if ways[to].get(back) != page or not sculpts:
                     bad.append("%s doesn't lead back" % t)
-    return name, bad, log
+    return bad
 
 
 pairs = list(zip(IN_HI, IN_LO))
