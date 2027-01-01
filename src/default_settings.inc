@@ -26,6 +26,10 @@ StockCars = 1
 ; 0 = same as vanilla, so there can be one parked right next to you
 HideDuplicates = 1
 
+; 1 = if a repair shop repaints your car during a pursuit, it goes back to the paint you picked once the cops are gone
+; 0 = same as vanilla, so you keep the repair shop's paint
+RestorePaint = 1
+
 [Rims]
 ; 1 = you can use the rims from 12 of the game's cars, 0 = only the ones you add (see addons\README.txt)
 GameRims = 1

@@ -58,6 +58,8 @@ CUSTOMIZE CAR
 - If a bodykit or part has Autosculpt, picking it opens a page of sliders. Right adds 5 %, left takes off 5 %, and you can
   hold either one.
 - BACK TO STOCK resets the sliders on that page, and DONE closes it.
+- Repair shops still repaint your car during a pursuit, but it goes back to the PAINT you picked once the cops are gone.
+  If you don't want that, set RestorePaint = 0 in NFS13AddonCars.ini.
 - Everything you pick is saved in addons\looks.ini. Delete a car's lines in there to put it back to stock.
 
 

@@ -1,6 +1,6 @@
-// Tests what cars look like every way they can get into the world, duplicates at jack spots, and the online rules,
-// all on made-up game data. Build it with the plugin's sources except dllmain.cpp and customize.cpp, at a fixed base
-// away from 0x400000.
+// Tests what cars look like every way they can get into the world and after a pursuit, duplicates at jack
+// spots, and the online rules, all on made-up game data. Build it with the plugin's sources except dllmain.cpp and
+// customize.cpp, at a fixed base away from 0x400000.
 // usage: looks_test.exe <memory image of the game>
 #include "../../src/customize.cpp"
 
@@ -67,6 +67,13 @@ char __fastcall Found(void*, void*, void* spot) { return !g_unfound.count(reinte
 int __fastcall Search(u8*, void*) { g_calls.push_back({"search", {}}); return 0; }
 int __cdecl Party() { g_calls.push_back({"party", {}}); return 0; }
 int __fastcall OnlineCars(u8*, void*) { return 5; }
+
+bool g_cops = false;
+u32 g_paintNow[64];   // what the car has on, where VehiclePaint points
+u8 g_paintRes[64];
+int __cdecl Chase(void*, u8* out) { return *out = g_cops, 1; }
+DataRef* __stdcall PaintNow(DataRef* out, int) { return *out = {g_paintRes, 0}, out; }
+u32 __fastcall Select(u8*, void*, u32 id) { g_calls.push_back({"select", {id}}); return 1; }
 
 u32& Car() { return Field<u32>(g_rollouts.data(), kChosenCar); }
 u32& Livery() { return Field<u32>(g_rollouts.data(), kChosenLivery); }
@@ -154,6 +161,8 @@ void Lay()
     CarEntry = EntryOf, SetPaint = Paint, g_swapCar = Swap, g_swapLivery = SwapLivery, g_firstCar = First, g_takenPaint = Taken;
     g_spotAllowed = Allowed, FindSpot = Find, SpotFound = Found, g_startSearch = g_search = Search, g_partySearch = Party;
     g_onlineCars = OnlineCars, TakeCar = Take;
+    InChase = Chase, VehiclePaint = PaintNow, g_selectPack = Select;
+    Field<u32*>(g_paintRes, 40) = g_paintNow;
     static u32 next = 1;
     Lobby = {Send, Nothing, Nothing, &next, At(0xFA7518)};
     g_cfg.cars = {kStockCar, kKitCar, kPaintCar, kPlainCar};
@@ -203,6 +212,40 @@ void Entering()
     Car() = kPlainCar;
     TakenPaintHook(nullptr, nullptr, &paint);
     Check(paint == 999, "and the spot's own without one");
+}
+
+void AfterPursuit()
+{
+    using C = std::vector<Call>;
+    u32& paint = g_paintNow[kPaintId / 4];
+    // what the game runs every frame, without the parts this test has no data for
+    const auto frame = [] {
+        g_chased = !Online() && (g_chased || InPursuit());
+        RestorePaint();
+        return Calls();
+    };
+    const auto pursuit = [&](u32 car, u32 shop) {
+        Car() = car;
+        g_cops = true;
+        C during = frame();
+        paint = shop;
+        for (const Call& c : frame())
+            during.push_back(c);
+        g_cops = false;
+        return std::make_pair(during, frame());
+    };
+    Calls();
+    paint = 777;
+    Car() = kPaintCar;
+    Check(frame().empty(), "a repair shop without cops keeps its paint");
+    Check(pursuit(kPaintCar, 777) == std::make_pair(C{}, C{{"select", {kPaint}}}), "your paint comes back once the pursuit is over");
+    Check(frame().empty(), "and only once");
+    Check(pursuit(kPaintCar, kPaintLook) == std::make_pair(C{}, C{}), "nothing happens if it never changed");
+    Check(pursuit(kKitCar, 777) == std::make_pair(C{}, C{{"select", {kKitPaint}}}), "it works with a bodykit on");
+    Check(pursuit(kPlainCar, 777) == std::make_pair(C{}, C{}), "a car you never painted keeps the repair shop's");
+    Check(pursuit(kPaintCar, 0) == std::make_pair(C{}, C{}), "a car that's still loading has to wait");
+    paint = 777;
+    Check(frame() == C{{"select", {kPaint}}}, "and gets its paint after that");
 }
 
 void Duplicates()
@@ -343,6 +386,7 @@ int main(int argc, char** argv)
     peb[2] = image;   // what GetModuleHandleW(nullptr) returns
     Lay();
     Entering();
+    AfterPursuit();
     Duplicates();
     OnlineRules();
     std::printf(g_failed ? "%d FAILED\n" : "all ok\n", g_failed);

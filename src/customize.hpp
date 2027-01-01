@@ -14,6 +14,7 @@ struct CustomizeConfig {
     SculptTable sculpt;   // from the conversion
     std::map<u32, u32> partNumbers;   // this too (LoaderResult)
     bool hideDuplicates = true;       // don't park the same car you're driving or just got out of
+    bool restorePaint = true;         // put your paint back on after a pursuit
 };
 
 void StartCustomize(CustomizeConfig cfg);

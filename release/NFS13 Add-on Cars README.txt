@@ -33,7 +33,7 @@ Go to Customize Car in single player:
 - RIMS: swap in rims from 12 of the game's cars, on any car
 - TUNING: ride height, camber, track width, wheel size, exhaust note, and the engine sound of any car in the game. Works
   on any car too
-- PAINT
+- PAINT: if a repair shop repaints your car during a pursuit, it goes back to the one you picked once the cops are gone
 - BODYKIT, SPOILER, HOOD, BODY PARTS and Autosculpt sliders, if the addon car was made with them
 It's locked during events and pursuits. Every car remembers what you picked.
 

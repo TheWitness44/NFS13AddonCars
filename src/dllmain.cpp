@@ -173,6 +173,7 @@ void Start()
     customize.looks = addons / L"looks.ini";
     customize.log = key.log;
     customize.hideDuplicates = settings.Get("AddonCars", "HideDuplicates", "1") != "0";
+    customize.restorePaint = settings.Get("AddonCars", "RestorePaint", "1") != "0";
     customize.sculpt = std::move(r.sculpt);
     customize.partNumbers = std::move(r.partNumbers);
     StartCustomize(std::move(customize));

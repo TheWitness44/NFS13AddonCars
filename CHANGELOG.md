@@ -2,6 +2,9 @@
 
 Everything before 2.0.0 is a test build. 2.0.0 will be the first public release.
 
+## 1.25.0 (2026-12-31)
+- If a repair shop repaints your car during a pursuit, it goes back to the paint you picked once the cops are gone. Set `RestorePaint = 0` if you don't want that.
+
 ## 1.24.0 (2026-12-31)
 - It's one download now. Drag it into the game's folder and you're done, the ASI loader is included.
 - Updating doesn't reset your settings anymore.

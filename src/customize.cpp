@@ -850,6 +850,25 @@ void FinishFirstCar()
     }
 }
 
+bool g_chased = false;   // the cops were after you since the last time RestorePaint did its thing
+
+// Driving through a repair shop repaints the car. Once the cops are gone this picks your paint again, same as the menu.
+void RestorePaint()
+{
+    u8 *player = g_chased ? Player() : nullptr, *rollouts = Rollouts();
+    const u32 now = player && !InPursuit() ? PaintOf(Field<int>(player, kProfileVehicle)) : 0;
+    if (!now)
+        return;
+    g_chased = false;
+    const u32 car = ChosenCar(rollouts);
+    const auto look = g_looks.find(car);
+    const Pack* paint = car && look != g_looks.end() ? PackById(Paints(rollouts, car), look->second.paint) : nullptr;
+    if (!paint || paint->livery || paint->Paint() == now)
+        return;
+    Say(Fmt("customize: the pursuit is over, so car %u gets its paint %u back (it had %u)", car, paint->Paint(), now));
+    g_selectPack(rollouts, nullptr, paint->id);
+}
+
 char __fastcall SpotsHook(u8* spots, void*)
 {
     if (!g_partsKnown)
@@ -859,6 +878,8 @@ char __fastcall SpotsHook(u8* spots, void*)
     FinishFirstCar();
     if (KitLoads())
         return 0;
+    if (g_cfg.restorePaint)
+        RestorePaint();
     SweepSpots(spots);
     const char r = g_spots(spots, nullptr);
     for (auto it = g_spotPaints.begin(); it != g_spotPaints.end();) {
@@ -1244,6 +1265,7 @@ char __fastcall CarsHook(u8** cars, void*, int player)
         for (const auto& [car, tuning] : g_tunings)
             Tune(car);
     }
+    g_chased = !g_online && (g_chased || InPursuit());
     WatchLobby();
     return CarSoundsHook(cars, nullptr, player);
 }
